@@ -63,6 +63,10 @@ The models:
   - `models.build_image_transformer(..., aux_dim>0)` — spatiotemporal ViT:
     patchify each frame, attend over the patch tokens, un-patchify back to the
     image (~0.4M params, much lighter, no OOM).
+
+  The notebook trains both on a shared train/val split and compares their
+  histories, masked validation metrics, predicted images, and water-stress maps
+  side by side.
 - **Water-stress labelling** (`wren.waterstress`) — classify the predicted image
   into drought / water-stress / healthy via NDMI thresholds
   (`config.WATER_STRESS_THRESHOLDS`), producing the final labelled stress map and
