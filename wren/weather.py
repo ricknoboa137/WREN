@@ -4,6 +4,7 @@ Consolidated from the ``MoistureLSTM`` notebook.
 """
 from __future__ import annotations
 
+import math
 from typing import Dict, List
 
 import numpy as np
@@ -38,6 +39,7 @@ def match_ndmi_to_weather(ndmi_items: List[Dict], daily: pd.DataFrame,
     Returns a list of dicts holding the NDMI chunk and matched soil values.
     """
     matched: List[Dict] = []
+    skipped_nan = 0
     for item in ndmi_items:
         m = daily[
             (daily["station_name"] == station_name)
@@ -47,13 +49,23 @@ def match_ndmi_to_weather(ndmi_items: List[Dict], daily: pd.DataFrame,
         ]
         if m.empty:
             continue
+        values = {col: float(m[col].iloc[0]) for col in value_cols}
+        # The sensor record has occasional gaps; a day with only NaN readings
+        # stays NaN after averaging. Training on a NaN target poisons the MSE
+        # loss (it becomes NaN, and every metric collapses to null), so drop
+        # any sample with a missing label.
+        if any(math.isnan(v) for v in values.values()):
+            skipped_nan += 1
+            continue
         entry = {
             "ndmi": item["ndmi"],
             "valid_mask": item["valid_mask"],
             "year": item["year"], "month": item["month"], "day": item["day"],
         }
-        for col in value_cols:
-            entry[col] = float(m[col].iloc[0])
+        entry.update(values)
         matched.append(entry)
-    print(f"Matched {len(matched)} / {len(ndmi_items)} NDMI images to '{station_name}' soil data.")
+    msg = f"Matched {len(matched)} / {len(ndmi_items)} NDMI images to '{station_name}' soil data."
+    if skipped_nan:
+        msg += f" ({skipped_nan} dropped for missing soil readings.)"
+    print(msg)
     return matched

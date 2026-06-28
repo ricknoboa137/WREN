@@ -67,5 +67,13 @@ def make_transformer_features(matched: List[Dict],
         y.append([e[c] for c in value_cols])
     X = np.asarray(X, dtype="float32")
     y = np.asarray(y, dtype="float32")
+
+    # Safety net: drop any sample with a NaN target. A single NaN label makes the
+    # MSE loss NaN and every reported metric collapses to null.
+    keep = ~np.isnan(y).any(axis=1)
+    if not keep.all():
+        print(f"Dropping {int((~keep).sum())} sample(s) with NaN targets.")
+        X, y = X[keep], y[keep]
+
     print(f"Transformer data: X={X.shape}, y={y.shape}")
     return X, y
