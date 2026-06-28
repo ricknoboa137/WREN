@@ -36,26 +36,38 @@ wren/                     # the package
   weather.py              # load/aggregate soil data, match to NDMI dates
   datasets.py             # build model-ready tensors + masks
   metrics.py              # masked MAE / PSNR / SSIM + streaming R^2
-  models.py               # U-Net-LSTM, fusion MLP (soil pred.), ViT baseline
+  models.py               # conditioned U-Net-LSTM, fusion MLP, ViT baseline
+  waterstress.py          # classify predicted NDMI -> stress label map
   baselines.py            # mean / linear (Ridge) reference baselines
 scripts/preprocess.py     # CLI: cache the cropped NDMI stack to .npz
 notebooks/WREN_pipeline.ipynb   # clean end-to-end driver
 config.example.yaml       # copy to config.yaml and set your paths
 ```
 
+## Main goal
+
+Forecast the **future NDMI moisture image** for the field (same spatial shape,
+null outside) and **label every pixel** as drought / water-stress / healthy, so
+the stressed sections of the field can be marked.
+
 The models:
 
-- **U-Net-LSTM** — from a sequence of past NDMI images, forecast the next NDMI
-  image (water-stress map for the "next state").
-- **Fusion MLP** — predict the day's soil moisture and temperature from a fused
-  feature vector: `[recent NDMI history + air_temperature + relative_humidity +
-  day-of-year]`. A single NDMI image barely correlates with the point soil
-  sensor (≈0.18 for moisture, ≈0.0 for temperature); soil temperature is driven
-  by air temperature + season (≈0.95 / 0.91) and soil moisture by humidity / air
-  temperature / season — hence the fusion. Always compared against **mean** and
-  **linear (Ridge)** baselines (`wren.baselines`); a model is only useful if it
-  beats those. An image-only ViT (`models.build_transformer`) is kept as a
-  baseline that demonstrates the NDMI-only collapse.
+- **Conditioned U-Net-LSTM** (`models.build_unet_lstm`, `aux_dim>0`) — the main
+  model: from a sequence of past NDMI images, forecast the next NDMI image. It is
+  conditioned on an auxiliary vector (weather + soil readings from the last
+  observed date + target day-of-year) so it uses more than NDMI alone. Output is
+  a per-pixel future moisture map.
+- **Water-stress labelling** (`wren.waterstress`) — classify the predicted image
+  into drought / water-stress / healthy via NDMI thresholds
+  (`config.WATER_STRESS_THRESHOLDS`), producing the final labelled stress map and
+  per-class area fractions.
+- **Fusion MLP** *(optional, non-spatial)* — predict the station's daily soil
+  moisture/temperature from `[recent NDMI history + air_temperature +
+  relative_humidity + day-of-year]`. NDMI alone barely correlates with the point
+  sensor, so weather + season carry the signal. Always compared against **mean**
+  and **linear (Ridge)** baselines (`wren.baselines`). An image-only ViT
+  (`models.build_transformer`) is kept as a baseline showing the NDMI-only
+  collapse.
 
 ## Setup
 

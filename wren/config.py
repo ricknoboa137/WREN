@@ -45,6 +45,15 @@ TARGET_WIDTH: int = 112
 # Coordinate reference system of the field shapefile / rasters (Hungarian EOV).
 FIELD_CRS: str = "EPSG:23700"
 
+# Water-stress labelling of (predicted) NDMI. NDMI rises with canopy/soil
+# moisture, so low values = stress/drought. Two thresholds split the field into
+# three classes; tune these to your crop/agronomy. Pixels outside the field are
+# labelled -1 (null / no-data).
+WATER_STRESS_THRESHOLDS = (0.0, 0.2)
+WATER_STRESS_LABELS = ("drought / severe stress", "water stress", "no stress / healthy")
+WATER_STRESS_COLORS = ("#8c510a", "#d8b365", "#1a9850")  # brown -> tan -> green
+WATER_STRESS_NULL = -1
+
 
 @dataclass
 class Paths:

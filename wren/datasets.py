@@ -60,6 +60,66 @@ def make_ndmi_sequences(ndmi_items: List[Dict], sequence_length: int = 3
     return X, y, w
 
 
+def make_conditioned_sequences(
+        items: List[Dict], daily, station_name: str, sequence_length: int = 3,
+        weather_cols: Sequence[str] = ("air_temperature", "relative_humidity",
+                                       "soil_moisture", "soil_temperature")
+        ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, List[str]]:
+    """Build inputs for the *conditioned* NDMI forecaster.
+
+    Same spatiotemporal setup as :func:`make_ndmi_sequences` (predict the next
+    NDMI image from a sequence of past ones) but also returns an auxiliary
+    feature vector per sample so the model can be conditioned on the weather /
+    season context, not just the NDMI history.
+
+    The aux vector = the meteorological + soil readings on the **last observed
+    input date** (so it stays a genuine forecast -- no peeking at the target
+    day's weather) plus the **target date's day-of-year** (sin/cos; the date we
+    forecast for is always known). Missing readings are mean-imputed.
+
+    Returns ``(X, aux, y, sample_weights, aux_names)`` where
+    ``X`` is ``(N, seq, H, W, 1)``, ``aux`` is ``(N, len(weather_cols)+2)``,
+    ``y`` is ``(N, H, W, 1)`` and ``sample_weights`` is ``(N, H, W)``.
+    """
+    imgs = [it["ndmi"] for it in items]
+    if len(imgs) < sequence_length + 1:
+        raise ValueError(f"Need at least {sequence_length + 1} images, got {len(imgs)}.")
+
+    sub = daily[daily["station_name"] == station_name]
+    lut = {(int(r["year"]), int(r["month"]), int(r["day"])): [float(r[c]) for c in weather_cols]
+           for _, r in sub.iterrows()}
+
+    aux_names = list(weather_cols) + ["doy_sin", "doy_cos"]
+    X, aux, y, w = [], [], [], []
+    for i in range(len(imgs) - sequence_length):
+        seq = imgs[i:i + sequence_length]
+        target = imgs[i + sequence_length]
+        last_in = items[i + sequence_length - 1]      # most recent observation
+        tgt = items[i + sequence_length]              # date we forecast for
+        wvals = lut.get((last_in["year"], last_in["month"], last_in["day"]),
+                        [np.nan] * len(weather_cols))
+        doy = _day_of_year(tgt["year"], tgt["month"], tgt["day"])
+        aux.append(wvals + [np.sin(2 * np.pi * doy / 365.0), np.cos(2 * np.pi * doy / 365.0)])
+        X.append(np.stack([fill_null(s)[..., None] for s in seq]))
+        y.append(fill_null(target)[..., None])
+        w.append((~np.isnan(target)).astype("float32"))
+
+    X = np.asarray(X, dtype="float32")
+    y = np.asarray(y, dtype="float32")
+    w = np.asarray(w, dtype="float32")
+    aux = np.asarray(aux, dtype="float32")
+
+    # Mean-impute any missing aux readings (per column).
+    col_mean = np.nanmean(aux, axis=0)
+    col_mean = np.where(np.isnan(col_mean), 0.0, col_mean)
+    nan_idx = np.where(np.isnan(aux))
+    aux[nan_idx] = np.take(col_mean, nan_idx[1])
+
+    print(f"Conditioned data: X={X.shape}, aux={aux.shape} {aux_names}, "
+          f"y={y.shape}, sample_weights={w.shape}")
+    return X, aux, y, w, aux_names
+
+
 def make_transformer_features(matched: List[Dict],
                               value_cols=("soil_moisture", "soil_temperature")
                               ) -> Tuple[np.ndarray, np.ndarray]:

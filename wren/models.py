@@ -23,10 +23,18 @@ from .metrics import (MaskedMeanAbsoluteError, MaskedPSNR, MaskedSSIM, RSquared)
 
 # --- Spatiotemporal U-Net-LSTM ------------------------------------------------
 def build_unet_lstm(input_shape: Tuple[int, int, int, int],
-                    num_output_channels: int = 1) -> Model:
+                    num_output_channels: int = 1, aux_dim: int = 0,
+                    lstm_units: int = 128, bottleneck_channels: int = 64) -> Model:
     """U-Net encoder/decoder with an LSTM bottleneck over the time axis.
 
-    ``input_shape`` = ``(sequence_length, H, W, C_in)``.
+    Forecasts the next NDMI image from a sequence of past ones. ``input_shape``
+    = ``(sequence_length, H, W, C_in)``.
+
+    If ``aux_dim > 0`` the model takes a second input -- an auxiliary feature
+    vector (weather / season context, see
+    :func:`wren.datasets.make_conditioned_sequences`) -- which is concatenated
+    with the temporal bottleneck so the forecast is conditioned on it. Call
+    ``model.fit([X, aux], y, ...)`` in that case.
     """
     inputs = Input(shape=input_shape)
 
@@ -39,12 +47,17 @@ def build_unet_lstm(input_shape: Tuple[int, int, int, int],
     # Temporal bottleneck
     _, seq, hp, wp, cp = pool2.shape
     lstm_in = Reshape((seq, hp * wp * cp))(pool2)
-    lstm_out = LSTM(256, return_sequences=False)(lstm_in)
+    lstm_out = LSTM(lstm_units, return_sequences=False)(lstm_in)
+
+    aux_inputs = None
+    if aux_dim > 0:
+        aux_inputs = Input(shape=(aux_dim,), name="aux")
+        lstm_out = Concatenate()([lstm_out, aux_inputs])
 
     th = input_shape[1] // 4
     tw = input_shape[2] // 4
-    bottleneck = Reshape((th, tw, 128))(
-        Dense(th * tw * 128, activation="relu")(lstm_out)
+    bottleneck = Reshape((th, tw, bottleneck_channels))(
+        Dense(th * tw * bottleneck_channels, activation="relu")(lstm_out)
     )
 
     # Decoder, with skip connections from the *last* input frame
@@ -57,7 +70,8 @@ def build_unet_lstm(input_shape: Tuple[int, int, int, int],
     conv4 = Conv2D(32, 3, activation="relu", padding="same")(Concatenate()([up2, conv1_skip]))
     outputs = Conv2D(num_output_channels, 1, activation="linear")(conv4)
 
-    return Model(inputs, outputs, name="unet_lstm")
+    model_inputs = [inputs, aux_inputs] if aux_dim > 0 else inputs
+    return Model(model_inputs, outputs, name="unet_lstm")
 
 
 def compile_unet_lstm(model: Model) -> Model:
