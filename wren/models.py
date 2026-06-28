@@ -18,7 +18,7 @@ from tensorflow.keras.layers import (Concatenate, Conv2D, Dense, Input, Lambda,
 from tensorflow.keras.models import Model
 
 from . import config as C
-from .metrics import MaskedMeanAbsoluteError, MaskedPSNR, MaskedSSIM
+from .metrics import (MaskedMeanAbsoluteError, MaskedPSNR, MaskedSSIM, RSquared)
 
 
 # --- Spatiotemporal U-Net-LSTM ------------------------------------------------
@@ -99,15 +99,31 @@ class TransformerBlock(layers.Layer):
         return {**super().get_config(), **self.cfg}
 
 
-def build_transformer(sequence_length: int, num_targets: int = 2,
-                      embed_dim: int = 64, num_heads: int = 4, ff_dim: int = 128,
-                      num_blocks: int = 2) -> Model:
-    """Map a flattened NDMI pixel sequence to ``num_targets`` soil values."""
-    inputs = keras.Input(shape=(sequence_length, 1))
-    x = layers.Dense(embed_dim, activation="relu")(inputs)
+def build_transformer(input_shape: Tuple[int, int, int], num_targets: int = 2,
+                      patch_size: int = 16, embed_dim: int = 64, num_heads: int = 4,
+                      ff_dim: int = 128, num_blocks: int = 2) -> Model:
+    """Patch-based (ViT-style) transformer mapping an NDMI image to soil values.
 
-    positions = tf.range(start=0, limit=sequence_length, delta=1)
-    pos_emb = layers.Embedding(input_dim=sequence_length, output_dim=embed_dim)(positions)
+    ``input_shape`` = ``(H, W, C)``. The image is split into ``patch_size`` x
+    ``patch_size`` patches, each linearly embedded into a token. Self-attention
+    then runs over the (few dozen) patch tokens rather than over every pixel --
+    this is what avoids the ``[heads, n, n]`` out-of-memory blow-up you get when
+    a 128x112 image is flattened to a 14336-long pixel "sequence".
+    """
+    h, w, _ = input_shape
+    if h % patch_size or w % patch_size:
+        raise ValueError(
+            f"input {h}x{w} must be divisible by patch_size={patch_size}.")
+    n_patches = (h // patch_size) * (w // patch_size)
+
+    inputs = keras.Input(shape=input_shape)
+    # Strided conv = non-overlapping patch extraction + linear embedding.
+    patches = layers.Conv2D(embed_dim, kernel_size=patch_size, strides=patch_size,
+                            padding="valid")(inputs)          # (h/p, w/p, embed)
+    x = layers.Reshape((n_patches, embed_dim))(patches)       # (n_patches, embed)
+
+    positions = tf.range(start=0, limit=n_patches, delta=1)
+    pos_emb = layers.Embedding(input_dim=n_patches, output_dim=embed_dim)(positions)
     x = x + pos_emb
 
     block = TransformerBlock(embed_dim, num_heads, ff_dim)
@@ -117,4 +133,25 @@ def build_transformer(sequence_length: int, num_targets: int = 2,
     x = layers.GlobalAveragePooling1D()(x)
     x = layers.Dense(64, activation="relu")(x)
     outputs = layers.Dense(num_targets, activation="linear")(x)
-    return keras.Model(inputs, outputs, name="ndmi_transformer")
+    return keras.Model(inputs, outputs, name="ndmi_vit")
+
+
+def compile_transformer(model: Model, num_targets: int = 2,
+                        learning_rate: float = 1e-4) -> Model:
+    """Compile the soil-prediction transformer with regression metrics.
+
+    Reports MAE, RMSE and R^2 (the meaningful metrics for continuous targets).
+    Classification scores like F1/precision/recall are *not* applicable here --
+    soil moisture and temperature are continuous, not classes. If you later bin
+    water stress into discrete classes, swap in a softmax head + those metrics.
+    """
+    model.compile(
+        optimizer=keras.optimizers.Adam(learning_rate=learning_rate),
+        loss="mean_squared_error",
+        metrics=[
+            "mae",
+            keras.metrics.RootMeanSquaredError(name="rmse"),
+            RSquared(num_outputs=num_targets, name="r2"),
+        ],
+    )
+    return model

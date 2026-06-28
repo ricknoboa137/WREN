@@ -48,6 +48,41 @@ class MaskedMeanAbsoluteError(tf.keras.metrics.Metric):
         self.count.assign(0.0)
 
 
+class RSquared(tf.keras.metrics.Metric):
+    """Streaming coefficient of determination (R^2) for regression targets.
+
+    Computed per output column and averaged (sklearn 'uniform_average' style), so
+    targets on different scales (e.g. soil moisture vs. temperature) contribute
+    equally. TF 2.10 has no built-in R2Score, hence this implementation.
+    """
+
+    def __init__(self, num_outputs: int = 1, name="r2", **kwargs):
+        super().__init__(name=name, **kwargs)
+        self.num_outputs = num_outputs
+        self.sum_y = self.add_weight(name="sum_y", shape=(num_outputs,), initializer="zeros")
+        self.sum_y2 = self.add_weight(name="sum_y2", shape=(num_outputs,), initializer="zeros")
+        self.ss_res = self.add_weight(name="ss_res", shape=(num_outputs,), initializer="zeros")
+        self.count = self.add_weight(name="count", initializer="zeros")
+
+    def update_state(self, y_true, y_pred, sample_weight=None):
+        y_true = tf.cast(y_true, tf.float32)
+        y_pred = tf.cast(y_pred, tf.float32)
+        self.sum_y.assign_add(tf.reduce_sum(y_true, axis=0))
+        self.sum_y2.assign_add(tf.reduce_sum(tf.square(y_true), axis=0))
+        self.ss_res.assign_add(tf.reduce_sum(tf.square(y_true - y_pred), axis=0))
+        self.count.assign_add(tf.cast(tf.shape(y_true)[0], tf.float32))
+
+    def result(self):
+        mean_y = tf.math.divide_no_nan(self.sum_y, self.count)
+        ss_tot = self.sum_y2 - self.count * tf.square(mean_y)
+        r2 = 1.0 - tf.math.divide_no_nan(self.ss_res, ss_tot)
+        return tf.reduce_mean(r2)
+
+    def reset_state(self):
+        for v in self.variables:
+            v.assign(tf.zeros_like(v))
+
+
 class MaskedPSNR(tf.keras.metrics.Metric):
     def __init__(self, name="masked_psnr", max_val=C.NDMI_VALID_MAX,
                  min_val=C.NDMI_VALID_MIN, **kwargs):

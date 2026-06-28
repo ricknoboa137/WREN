@@ -53,16 +53,19 @@ def make_ndmi_sequences(ndmi_items: List[Dict], sequence_length: int = 3
 def make_transformer_features(matched: List[Dict],
                               value_cols=("soil_moisture", "soil_temperature")
                               ) -> Tuple[np.ndarray, np.ndarray]:
-    """Build ``(X, y)`` for the soil-prediction transformer.
+    """Build ``(X, y)`` for the soil-prediction (ViT) transformer.
 
-    X : ``(N, H*W, 1)`` flattened NDMI pixel sequence (null -> MODEL_FILL).
+    X : ``(N, H, W, 1)`` NDMI images (null -> MODEL_FILL). The model tokenizes
+        these into patches internally, so we keep the 2-D structure instead of
+        flattening to a 14k-long pixel sequence (which makes self-attention
+        quadratic in the pixel count and runs out of memory).
     y : ``(N, len(value_cols))`` soil targets.
     """
     X, y = [], []
     for e in matched:
-        X.append(fill_null(e["ndmi"]).ravel())
+        X.append(fill_null(e["ndmi"])[..., None])   # (H, W, 1)
         y.append([e[c] for c in value_cols])
-    X = np.asarray(X, dtype="float32")[..., None]
+    X = np.asarray(X, dtype="float32")
     y = np.asarray(y, dtype="float32")
     print(f"Transformer data: X={X.shape}, y={y.shape}")
     return X, y
