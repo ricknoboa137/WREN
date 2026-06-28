@@ -136,14 +136,34 @@ def build_transformer(input_shape: Tuple[int, int, int], num_targets: int = 2,
     return keras.Model(inputs, outputs, name="ndmi_vit")
 
 
-def compile_transformer(model: Model, num_targets: int = 2,
-                        learning_rate: float = 1e-4) -> Model:
-    """Compile the soil-prediction transformer with regression metrics.
+def build_soil_mlp(input_dim: int, num_targets: int = 2,
+                   hidden=(64, 32), dropout: float = 0.2) -> Model:
+    """Compact fusion MLP for the reframed soil task.
 
-    Reports MAE, RMSE and R^2 (the meaningful metrics for continuous targets).
-    Classification scores like F1/precision/recall are *not* applicable here --
-    soil moisture and temperature are continuous, not classes. If you later bin
-    water stress into discrete classes, swap in a softmax head + those metrics.
+    Takes a flat feature vector (recent NDMI history + weather drivers +
+    day-of-year, see :func:`wren.datasets.make_soil_feature_table`) and predicts
+    ``num_targets`` soil values. Small on purpose: the dataset is ~150 samples,
+    so a heavy network would overfit. Standardize the inputs/targets before
+    training.
+    """
+    inp = keras.Input(shape=(input_dim,))
+    x = inp
+    for h in hidden:
+        x = layers.Dense(h, activation="relu")(x)
+        if dropout:
+            x = layers.Dropout(dropout)(x)
+    out = layers.Dense(num_targets, activation="linear")(x)
+    return keras.Model(inp, out, name="soil_mlp")
+
+
+def compile_regressor(model: Model, num_targets: int = 2,
+                      learning_rate: float = 1e-3) -> Model:
+    """Compile a regression model with MAE, RMSE and R^2 metrics.
+
+    These are the meaningful scores for continuous targets. Classification
+    scores like F1/precision/recall do *not* apply -- soil moisture and
+    temperature are continuous, not classes. If you later bin water stress into
+    discrete classes, swap in a softmax head + those metrics.
     """
     model.compile(
         optimizer=keras.optimizers.Adam(learning_rate=learning_rate),
@@ -155,3 +175,10 @@ def compile_transformer(model: Model, num_targets: int = 2,
         ],
     )
     return model
+
+
+def compile_transformer(model: Model, num_targets: int = 2,
+                        learning_rate: float = 1e-4) -> Model:
+    """Backwards-compatible alias for :func:`compile_regressor` (used by the
+    image-only ViT baseline)."""
+    return compile_regressor(model, num_targets=num_targets, learning_rate=learning_rate)

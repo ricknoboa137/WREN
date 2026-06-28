@@ -14,6 +14,6 @@ from . import config  # noqa: F401
 
 __all__ = [
     "config", "preprocessing", "interpolation", "weather",
-    "datasets", "metrics", "models", "plotting",
+    "datasets", "metrics", "models", "plotting", "baselines",
 ]
 __version__ = "0.1.0"

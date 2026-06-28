@@ -12,6 +12,9 @@ import pandas as pd
 
 
 SOIL_COLS = ["soil_moisture", "soil_temperature"]
+# Meteorological drivers used as predictors (soil temperature tracks air
+# temperature + season; soil moisture responds to humidity/air temperature).
+WEATHER_FEATURE_COLS = ["air_temperature", "relative_humidity"]
 
 
 def load_weather(csv_path: str) -> pd.DataFrame:

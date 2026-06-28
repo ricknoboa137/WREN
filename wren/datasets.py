@@ -11,12 +11,22 @@ Two tasks are supported:
 """
 from __future__ import annotations
 
-from typing import Dict, List, Tuple
+import datetime
+from typing import Dict, List, Sequence, Tuple
 
 import numpy as np
 
 from . import config as C
 from .preprocessing import fill_null
+
+
+def _day_of_year(year: int, month: int, day: int) -> int:
+    return datetime.date(int(year), int(month), int(day)).timetuple().tm_yday
+
+
+def field_mean_ndmi(item: Dict) -> float:
+    """Mean NDMI over the valid (in-field) pixels of one preprocessed image."""
+    return float(np.nanmean(np.where(item["valid_mask"], item["ndmi"], np.nan)))
 
 
 def make_ndmi_sequences(ndmi_items: List[Dict], sequence_length: int = 3
@@ -77,3 +87,52 @@ def make_transformer_features(matched: List[Dict],
 
     print(f"Transformer data: X={X.shape}, y={y.shape}")
     return X, y
+
+
+def make_soil_feature_table(matched: List[Dict], sequence_length: int = 3,
+                            target_cols: Sequence[str] = ("soil_moisture", "soil_temperature"),
+                            weather_cols: Sequence[str] = ("air_temperature", "relative_humidity")
+                            ) -> Tuple[np.ndarray, np.ndarray, List[str]]:
+    """Reframed soil-prediction features: a short NDMI history + same-day weather
+    drivers + day-of-year.
+
+    A single NDMI snapshot carries almost no information about point soil
+    moisture/temperature (which are driven by weather and season), so this fuses:
+
+    * ``sequence_length`` lagged field-mean NDMI values (the recent NDMI history),
+    * the day's meteorological drivers (``weather_cols``),
+    * the day-of-year encoded as ``sin``/``cos`` (smooth seasonal cycle).
+
+    ``matched`` must be chronologically ordered (it is, as produced by
+    :func:`wren.weather.match_ndmi_to_weather` from the sorted image list).
+
+    Returns ``(X, y, feature_names)`` with ``X`` shaped ``(N, sequence_length +
+    len(weather_cols) + 2)``.
+    """
+    ndmi_mean = np.array([field_mean_ndmi(e) for e in matched])
+    feature_names = (
+        [f"ndmi_t-{k}" for k in range(sequence_length - 1, -1, -1)]
+        + list(weather_cols) + ["doy_sin", "doy_cos"]
+    )
+
+    X, y = [], []
+    for i in range(len(matched)):
+        if i < sequence_length - 1:
+            continue                                   # not enough NDMI history
+        seq = ndmi_mean[i - sequence_length + 1: i + 1]
+        if np.isnan(seq).any():
+            continue
+        e = matched[i]
+        doy = _day_of_year(e["year"], e["month"], e["day"])
+        feats = (
+            list(seq)
+            + [float(e[c]) for c in weather_cols]
+            + [np.sin(2 * np.pi * doy / 365.0), np.cos(2 * np.pi * doy / 365.0)]
+        )
+        X.append(feats)
+        y.append([float(e[c]) for c in target_cols])
+
+    X = np.asarray(X, dtype="float32")
+    y = np.asarray(y, dtype="float32")
+    print(f"Soil feature table: X={X.shape}, y={y.shape}\n  features: {feature_names}")
+    return X, y, feature_names

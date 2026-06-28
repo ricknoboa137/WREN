@@ -35,19 +35,27 @@ wren/                     # the package
   interpolation.py        # IDW interpolation of weather-station points
   weather.py              # load/aggregate soil data, match to NDMI dates
   datasets.py             # build model-ready tensors + masks
-  metrics.py              # masked MAE / PSNR / SSIM
-  models.py               # U-Net-LSTM (NDMI forecast) + Transformer (soil pred.)
+  metrics.py              # masked MAE / PSNR / SSIM + streaming R^2
+  models.py               # U-Net-LSTM, fusion MLP (soil pred.), ViT baseline
+  baselines.py            # mean / linear (Ridge) reference baselines
 scripts/preprocess.py     # CLI: cache the cropped NDMI stack to .npz
 notebooks/WREN_pipeline.ipynb   # clean end-to-end driver
 config.example.yaml       # copy to config.yaml and set your paths
 ```
 
-The two models:
+The models:
 
 - **U-Net-LSTM** — from a sequence of past NDMI images, forecast the next NDMI
   image (water-stress map for the "next state").
-- **Transformer** — from a single NDMI image, predict the day's soil moisture
-  and temperature at the station.
+- **Fusion MLP** — predict the day's soil moisture and temperature from a fused
+  feature vector: `[recent NDMI history + air_temperature + relative_humidity +
+  day-of-year]`. A single NDMI image barely correlates with the point soil
+  sensor (≈0.18 for moisture, ≈0.0 for temperature); soil temperature is driven
+  by air temperature + season (≈0.95 / 0.91) and soil moisture by humidity / air
+  temperature / season — hence the fusion. Always compared against **mean** and
+  **linear (Ridge)** baselines (`wren.baselines`); a model is only useful if it
+  beats those. An image-only ViT (`models.build_transformer`) is kept as a
+  baseline that demonstrates the NDMI-only collapse.
 
 ## Setup
 
