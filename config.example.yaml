@@ -1,0 +1,28 @@
+# Copy this file to `config.yaml` and edit the paths to match your machine.
+# `config.yaml` is git-ignored so machine-specific paths never get committed.
+
+paths:
+  # Folder of Sentinel-2 NDMI GeoTIFFs (one per acquisition date).
+  ndmi_folder: "C:/Users/User/Documents/Projects/LandCoverNDMI/NDMI_CSOLNOK"
+  # Field-of-interest boundary shapefile (EOV / EPSG:23700).
+  shapefile: "C:/Users/User/Documents/Projects/LandCoverNDMI/ThematicMaps/Hatar_73_tomb.shp"
+  # Pivoted weather/soil sensor CSV.
+  weather_csv: "C:/Users/User/Documents/Projects/SoilSensor/pivoted_all_data.csv"
+  # Output locations (created automatically; git-ignored).
+  cache_dir: "artifacts/cache"
+  model_dir: "artifacts/models"
+  log_dir: "artifacts/logs"
+
+# Weather station whose soil readings are matched to the NDMI imagery.
+station_name: "Csolnok"
+
+# Standardized raster size fed to the models.
+target_height: 128
+target_width: 112
+
+# Crop tightness: false keeps pixels whose centre falls inside the field
+# (recommended). true also keeps any pixel the polygon touches.
+all_touched: false
+
+# Number of past NDMI frames the U-Net-LSTM uses to forecast the next one.
+sequence_length: 3

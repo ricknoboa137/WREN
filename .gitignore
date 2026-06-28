@@ -1,0 +1,44 @@
+# --- Data (lives outside the repo; referenced via config.yaml) ---
+*.tif
+*.tiff
+*.shp
+*.shx
+*.dbf
+*.prj
+*.cpg
+*.csv
+data/
+NDMI_*/
+ThematicMaps/
+
+# --- Local machine config (copy config.example.yaml) ---
+config.yaml
+
+# --- Generated artifacts ---
+artifacts/
+logs/
+*.npz
+*.h5
+*.keras
+*.ckpt
+checkpoints/
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+env/
+
+# --- Notebooks ---
+.ipynb_checkpoints/
+
+# --- OS / editor ---
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

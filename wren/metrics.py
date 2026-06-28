@@ -1,0 +1,112 @@
+"""Masked Keras metrics that ignore the null (outside-field) region.
+
+The mask is supplied per sample via Keras' ``sample_weight`` (1 = valid pixel,
+0 = null). Ported and tidied from ``Weather_Stations_DataAnalysis.ipynb``.
+"""
+from __future__ import annotations
+
+import tensorflow as tf
+
+from . import config as C
+
+
+def masked_mse_loss(y_true, y_pred):
+    """Per-pixel MSE; the actual masking is applied by Keras through
+    ``sample_weight`` passed to ``model.fit``."""
+    mse = tf.keras.losses.MeanSquaredError(reduction=tf.keras.losses.Reduction.NONE)
+    return mse(y_true, y_pred)
+
+
+def _expand_mask(sample_weight, ref):
+    if tf.rank(sample_weight) < tf.rank(ref):
+        return tf.expand_dims(sample_weight, axis=-1)
+    return sample_weight
+
+
+class MaskedMeanAbsoluteError(tf.keras.metrics.Metric):
+    def __init__(self, name="masked_mae", **kwargs):
+        super().__init__(name=name, **kwargs)
+        self.total = self.add_weight(name="total", initializer="zeros")
+        self.count = self.add_weight(name="count", initializer="zeros")
+
+    def update_state(self, y_true, y_pred, sample_weight=None):
+        abs_err = tf.abs(y_true - y_pred)
+        if sample_weight is not None:
+            w = _expand_mask(sample_weight, abs_err)
+            abs_err = abs_err * w
+            count = tf.reduce_sum(tf.cast(sample_weight, tf.float32)) * tf.cast(tf.shape(y_true)[-1], tf.float32)
+        else:
+            count = tf.cast(tf.size(abs_err), tf.float32)
+        self.total.assign_add(tf.reduce_sum(abs_err))
+        self.count.assign_add(count)
+
+    def result(self):
+        return tf.math.divide_no_nan(self.total, self.count)
+
+    def reset_state(self):
+        self.total.assign(0.0)
+        self.count.assign(0.0)
+
+
+class MaskedPSNR(tf.keras.metrics.Metric):
+    def __init__(self, name="masked_psnr", max_val=C.NDMI_VALID_MAX,
+                 min_val=C.NDMI_VALID_MIN, **kwargs):
+        super().__init__(name=name, **kwargs)
+        self.total = self.add_weight(name="total", initializer="zeros")
+        self.n = self.add_weight(name="n", initializer="zeros")
+        self.range_sq = (max_val - min_val) ** 2
+
+    def update_state(self, y_true, y_pred, sample_weight=None):
+        if sample_weight is None:
+            return
+        mask = tf.cast(_expand_mask(sample_weight, y_true), tf.float32)
+        sq = tf.square(y_true - y_pred) * mask
+        sum_sq = tf.reduce_sum(sq, axis=[1, 2, 3])
+        n_valid = tf.reduce_sum(mask, axis=[1, 2, 3])
+        mse = tf.math.divide_no_nan(sum_sq, n_valid)
+        psnr = tf.where(mse > 1e-10,
+                        10.0 * tf.math.log(self.range_sq / mse) / tf.math.log(10.0),
+                        100.0)
+        psnr = tf.boolean_mask(psnr, n_valid > 0)
+        self.total.assign_add(tf.reduce_sum(psnr))
+        self.n.assign_add(tf.cast(tf.shape(psnr)[0], tf.float32))
+
+    def result(self):
+        return tf.math.divide_no_nan(self.total, self.n)
+
+    def reset_state(self):
+        self.total.assign(0.0)
+        self.n.assign(0.0)
+
+
+class MaskedSSIM(tf.keras.metrics.Metric):
+    def __init__(self, name="masked_ssim", max_val=C.NDMI_VALID_MAX,
+                 min_val=C.NDMI_VALID_MIN, **kwargs):
+        super().__init__(name=name, **kwargs)
+        self.total = self.add_weight(name="total", initializer="zeros")
+        self.n = self.add_weight(name="n", initializer="zeros")
+        self.dynamic_range = max_val - min_val
+
+    def update_state(self, y_true, y_pred, sample_weight=None):
+        if sample_weight is None:
+            return
+        mask = tf.cast(_expand_mask(sample_weight, y_true), tf.bool)
+        keep = tf.reduce_any(mask, axis=[1, 2, 3])
+        yt = tf.boolean_mask(y_true, keep)
+        yp = tf.boolean_mask(y_pred, keep)
+        mk = tf.boolean_mask(mask, keep)
+        if tf.shape(yt)[0] == 0:
+            return
+        # Null pixels set to 0 so they do not dominate the windowed SSIM.
+        yt = tf.where(mk, yt, tf.zeros_like(yt))
+        yp = tf.where(mk, yp, tf.zeros_like(yp))
+        ssim = tf.image.ssim(yt, yp, max_val=self.dynamic_range)
+        self.total.assign_add(tf.reduce_sum(ssim))
+        self.n.assign_add(tf.cast(tf.shape(ssim)[0], tf.float32))
+
+    def result(self):
+        return tf.math.divide_no_nan(self.total, self.n)
+
+    def reset_state(self):
+        self.total.assign(0.0)
+        self.n.assign(0.0)
