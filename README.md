@@ -36,7 +36,7 @@ wren/                     # the package
   weather.py              # load/aggregate soil data, match to NDMI dates
   datasets.py             # build model-ready tensors + masks
   metrics.py              # masked MAE / PSNR / SSIM + streaming R^2
-  models.py               # conditioned U-Net-LSTM, fusion MLP, ViT baseline
+  models.py               # U-Net-LSTM + image transformer, fusion MLP, ViT
   waterstress.py          # classify predicted NDMI -> stress label map
   baselines.py            # mean / linear (Ridge) reference baselines
 scripts/preprocess.py     # CLI: cache the cropped NDMI stack to .npz
@@ -52,11 +52,17 @@ the stressed sections of the field can be marked.
 
 The models:
 
-- **Conditioned U-Net-LSTM** (`models.build_unet_lstm`, `aux_dim>0`) — the main
-  model: from a sequence of past NDMI images, forecast the next NDMI image. It is
-  conditioned on an auxiliary vector (weather + soil readings from the last
-  observed date + target day-of-year) so it uses more than NDMI alone. Output is
-  a per-pixel future moisture map.
+- **Conditioned forecaster** — from a sequence of past NDMI images, forecast the
+  next NDMI image (a per-pixel future moisture map), conditioned on an auxiliary
+  vector (weather + soil readings from the last observed date + target
+  day-of-year). Two interchangeable architectures with identical `(H, W, 1)`
+  output, both compiled with `compile_unet_lstm` and trained on
+  `make_conditioned_sequences`:
+  - `models.build_unet_lstm(..., aux_dim>0)` — U-Net encoder/decoder with an
+    LSTM temporal bottleneck (~67M params).
+  - `models.build_image_transformer(..., aux_dim>0)` — spatiotemporal ViT:
+    patchify each frame, attend over the patch tokens, un-patchify back to the
+    image (~0.4M params, much lighter, no OOM).
 - **Water-stress labelling** (`wren.waterstress`) — classify the predicted image
   into drought / water-stress / healthy via NDMI thresholds
   (`config.WATER_STRESS_THRESHOLDS`), producing the final labelled stress map and

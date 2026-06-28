@@ -2,6 +2,8 @@
 
 * :func:`build_unet_lstm` -- spatiotemporal U-Net-LSTM that forecasts the next
   NDMI image from a short sequence (from the weather-station notebook).
+* :func:`build_image_transformer` -- spatiotemporal ViT that forecasts the next
+  NDMI image (same output as the U-Net-LSTM, attention-based).
 * :func:`build_transformer` -- attention model that maps a flattened NDMI image
   to soil moisture & temperature (from the MoistureLSTM notebook).
 """
@@ -13,8 +15,8 @@ import tensorflow as tf
 from tensorflow import keras
 from tensorflow.keras import layers
 from tensorflow.keras.layers import (Concatenate, Conv2D, Dense, Input, Lambda,
-                                      LSTM, MaxPooling2D, Reshape, TimeDistributed,
-                                      UpSampling2D)
+                                      LSTM, MaxPooling2D, Permute, Reshape,
+                                      TimeDistributed, UpSampling2D)
 from tensorflow.keras.models import Model
 
 from . import config as C
@@ -86,6 +88,73 @@ def compile_unet_lstm(model: Model) -> Model:
         ],
     )
     return model
+
+
+# --- Spatiotemporal image transformer (forecasts the next NDMI image) --------
+def build_image_transformer(input_shape: Tuple[int, int, int, int],
+                            num_output_channels: int = 1, aux_dim: int = 0,
+                            patch_size: int = 16, embed_dim: int = 64,
+                            num_heads: int = 4, ff_dim: int = 128,
+                            num_blocks: int = 4) -> Model:
+    """Attention-based alternative to :func:`build_unet_lstm`.
+
+    Forecasts the next NDMI image from a sequence of past ones, producing the
+    same ``(H, W, num_output_channels)`` output so it is a drop-in replacement:
+    compile it with :func:`compile_unet_lstm` and train it on the data from
+    :func:`wren.datasets.make_ndmi_sequences` / ``make_conditioned_sequences``.
+
+    How it works (ViViT / MAE-decoder style):
+
+    1. **Patchify** each frame with a strided conv -> a grid of patch tokens.
+    2. Flatten to ``seq * n_patches`` tokens, add learned positional embeddings
+       (so attention is over a few hundred tokens, not every pixel -- no OOM).
+    3. **Self-attention** transformer blocks mix space and time jointly.
+    4. Average the tokens over time, then **un-patchify**: project each patch
+       token back to a ``patch_size x patch_size`` pixel block and fold the grid
+       back into the full image.
+
+    ``input_shape`` = ``(sequence_length, H, W, C_in)``. If ``aux_dim > 0`` a
+    weather/season vector is added as an extra conditioning token (second input;
+    call ``model.fit([X, aux], y, ...)``).
+    """
+    seq, H, W, _ = input_shape
+    if H % patch_size or W % patch_size:
+        raise ValueError(f"{H}x{W} must be divisible by patch_size={patch_size}.")
+    gh, gw = H // patch_size, W // patch_size
+    n_patches = gh * gw
+    n_tokens = seq * n_patches
+
+    inputs = Input(shape=input_shape)
+    # Per-frame patch embedding -> (seq, gh, gw, embed)
+    x = TimeDistributed(Conv2D(embed_dim, patch_size, strides=patch_size,
+                               padding="valid"))(inputs)
+    x = Reshape((n_tokens, embed_dim))(x)                       # (seq*gh*gw, embed)
+
+    positions = tf.range(start=0, limit=n_tokens, delta=1)
+    x = x + layers.Embedding(input_dim=n_tokens, output_dim=embed_dim)(positions)
+
+    aux_inputs = None
+    if aux_dim > 0:
+        aux_inputs = Input(shape=(aux_dim,), name="aux")
+        aux_tok = Reshape((1, embed_dim))(Dense(embed_dim, activation="relu")(aux_inputs))
+        x = Concatenate(axis=1)([x, aux_tok])                   # extra cond. token
+
+    for _ in range(num_blocks):
+        x = TransformerBlock(embed_dim, num_heads, ff_dim)(x)
+
+    # Drop the aux token (if any) and average the patch tokens over time.
+    x = Lambda(lambda t: t[:, :n_tokens, :])(x)
+    x = Reshape((seq, n_patches, embed_dim))(x)
+    x = Lambda(lambda t: tf.reduce_mean(t, axis=1))(x)         # (n_patches, embed)
+
+    # Un-patchify: each token -> a patch of pixels, folded back to (H, W, C).
+    x = Dense(patch_size * patch_size * num_output_channels, activation="linear")(x)
+    x = Reshape((gh, gw, patch_size, patch_size, num_output_channels))(x)
+    x = Permute((1, 3, 2, 4, 5))(x)                            # (gh, p, gw, p, C)
+    outputs = Reshape((H, W, num_output_channels))(x)
+
+    model_inputs = [inputs, aux_inputs] if aux_dim > 0 else inputs
+    return Model(model_inputs, outputs, name="image_transformer")
 
 
 # --- Transformer for soil prediction -----------------------------------------
