@@ -81,7 +81,10 @@ def compile_unet_lstm(model: Model) -> Model:
         optimizer="adam",
         loss=tf.keras.losses.MeanSquaredError(
             reduction=tf.keras.losses.Reduction.SUM_OVER_BATCH_SIZE),
-        metrics=[
+        # weighted_metrics (not metrics) so Keras forwards the per-pixel mask
+        # (sample_weight) to the metrics; otherwise the masked PSNR/SSIM never
+        # receive the mask and report a constant 0.
+        weighted_metrics=[
             MaskedMeanAbsoluteError(),
             MaskedPSNR(max_val=C.NDMI_VALID_MAX, min_val=C.NDMI_VALID_MIN),
             MaskedSSIM(max_val=C.NDMI_VALID_MAX, min_val=C.NDMI_VALID_MIN),

@@ -102,9 +102,11 @@ class MaskedPSNR(tf.keras.metrics.Metric):
         psnr = tf.where(mse > 1e-10,
                         10.0 * tf.math.log(self.range_sq / mse) / tf.math.log(10.0),
                         100.0)
-        psnr = tf.boolean_mask(psnr, n_valid > 0)
-        self.total.assign_add(tf.reduce_sum(psnr))
-        self.n.assign_add(tf.cast(tf.shape(psnr)[0], tf.float32))
+        # Weight by whether the image has any valid pixel (avoids tf.boolean_mask,
+        # which fails under graph tracing when used as a weighted metric).
+        keep = tf.cast(n_valid > 0, tf.float32)          # (batch,)
+        self.total.assign_add(tf.reduce_sum(psnr * keep))
+        self.n.assign_add(tf.reduce_sum(keep))
 
     def result(self):
         return tf.math.divide_no_nan(self.total, self.n)
@@ -126,18 +128,15 @@ class MaskedSSIM(tf.keras.metrics.Metric):
         if sample_weight is None:
             return
         mask = tf.cast(_expand_mask(sample_weight, y_true), tf.bool)
-        keep = tf.reduce_any(mask, axis=[1, 2, 3])
-        yt = tf.boolean_mask(y_true, keep)
-        yp = tf.boolean_mask(y_pred, keep)
-        mk = tf.boolean_mask(mask, keep)
         # Null pixels set to 0 so they do not dominate the windowed SSIM.
-        yt = tf.where(mk, yt, tf.zeros_like(yt))
-        yp = tf.where(mk, yp, tf.zeros_like(yp))
-        ssim = tf.image.ssim(yt, yp, max_val=self.dynamic_range)
-        # Guard the empty-batch case without an early `return` (which breaks
-        # autograph when update_state is called inside a tf.function).
-        self.total.assign_add(tf.reduce_sum(ssim))
-        self.n.assign_add(tf.cast(tf.shape(ssim)[0], tf.float32))
+        yt = tf.where(mask, y_true, tf.zeros_like(y_true))
+        yp = tf.where(mask, y_pred, tf.zeros_like(y_pred))
+        ssim = tf.image.ssim(yt, yp, max_val=self.dynamic_range)   # (batch,)
+        # Weight by whether the image has any valid pixel (avoids tf.boolean_mask,
+        # which fails under graph tracing when used as a weighted metric).
+        keep = tf.cast(tf.reduce_any(mask, axis=[1, 2, 3]), tf.float32)  # (batch,)
+        self.total.assign_add(tf.reduce_sum(ssim * keep))
+        self.n.assign_add(tf.reduce_sum(keep))
 
     def result(self):
         return tf.math.divide_no_nan(self.total, self.n)
