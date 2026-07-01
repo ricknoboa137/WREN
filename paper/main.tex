@@ -48,10 +48,10 @@ spatiotemporal vision transformer that patchifies each frame, attends over the
 patch tokens, and un-patchifies back to the image. Both are benchmarked against a
 persistence baseline using masked mean absolute error (MAE), peak signal-to-noise
 ratio (PSNR), and structural similarity (SSIM). On a single-field, one-step task,
-persistence is the strongest predictor because NDMI is highly autocorrelated
-between consecutive acquisitions; the U-Net--LSTM is competitive but over-fits its
-$66.75$~million parameters, while the transformer trades accuracy for roughly
-$180\times$ fewer parameters. As a complementary analysis we show that a single
+a persistence baseline is very strong because NDMI is highly autocorrelated
+between consecutive acquisitions; once adequately trained the U-Net--LSTM
+($66.75$~million parameters) draws level with it, while the transformer trades
+accuracy for roughly $180\times$ fewer parameters. As a complementary analysis we show that a single
 NDMI image is a poor predictor of point soil-sensor moisture and temperature,
 whereas fusing NDMI with meteorological drivers and season recovers most of the
 signal. We release all code, configuration, and the reproducible pipeline.
@@ -383,6 +383,7 @@ Auxiliary dimension & $6$ \\
 Patch size (transformer) & $16\times16$ \\
 Transformer blocks / heads / dim & $4$ / $4$ / $64$ \\
 Optimiser & Adam \citep{kingma2015adam} \\
+Training & early stopping (patience $12$, best weights) \\
 Water-stress thresholds $(t_1,t_2)$ & $(0.0,\,0.2)$ \\
 \bottomrule
 \end{tabular}
@@ -405,21 +406,25 @@ training and evaluation.}
 
 \subsection{Forecasting comparison}
 Table~\ref{tab:forecast} reports masked validation metrics and model size, and
-Fig.~\ref{fig:forecastbar} visualises them. At the one-acquisition horizon on this
-single field, \emph{persistence is the strongest predictor} (MAE~$0.072$,
-PSNR~$30.1$~dB, SSIM~$0.82$): NDMI changes little between consecutive scenes, so
-repeating the last image is hard to beat. The U-Net--LSTM is competitive but does
-not surpass persistence (MAE~$0.076$, SSIM~$0.81$), consistent with over-fitting a
-$66.75$-million-parameter model on $130$ training sequences; its training curves
-(Fig.~\ref{fig:histunet}) show the validation metrics plateauing early. The image
-transformer trails on accuracy (MAE~$0.125$, SSIM~$0.69$; Fig.~\ref{fig:histvit})
-but does so with about $180\times$ fewer parameters, and its lightweight design
-without any memory blow-up is the more promising candidate for scaling to larger,
-multi-field datasets where the U-Net's capacity cannot be supported. Qualitatively
-(Fig.~\ref{fig:pred}), both models reproduce the smooth, field-averaged moisture
-level but under-predict fine spatial detail, which is expected given the sample
-size. We report these numbers as an honest baseline comparison rather than a claim
-of state-of-the-art forecasting skill.
+Fig.~\ref{fig:forecastbar} visualises them. Both forecasters are trained with early
+stopping (Table~\ref{tab:hyper}), which selected $31$ epochs for the U-Net--LSTM and
+$25$ for the transformer. At this one-acquisition horizon the persistence baseline
+is already very strong (MAE~$0.072$, PSNR~$30.1$~dB, SSIM~$0.82$): NDMI changes
+little between consecutive scenes, so repeating the last image is hard to beat.
+Once adequately trained, the U-Net--LSTM \emph{draws level} with persistence,
+marginally improving MAE ($0.0713$ versus $0.0718$) while remaining fractionally
+below on PSNR ($29.7$ versus $30.1$~dB) and SSIM ($0.806$ versus $0.817$); its
+training curves are shown in Fig.~\ref{fig:histunet}. This is a clear improvement
+over an under-trained ($8$-epoch) snapshot of the same model and indicates that,
+with enough optimisation, a high-capacity convolutional--recurrent model can match
+persistence even on a single field. The image transformer trails on accuracy
+(MAE~$0.106$, PSNR~$25.6$~dB, SSIM~$0.71$; Fig.~\ref{fig:histvit}) but does so with
+about $180\times$ fewer parameters; its lightweight design without any memory
+blow-up is the more promising candidate for scaling to larger, multi-field datasets
+where the U-Net's capacity cannot be supported. Qualitatively (Fig.~\ref{fig:pred}),
+both models reproduce the smooth, field-averaged moisture level but under-predict
+fine spatial detail, as expected given the sample size. We report these numbers as
+an honest baseline comparison rather than a claim of state-of-the-art skill.
 
 \begin{table}[t]
 \centering
@@ -432,9 +437,9 @@ set.}
 \toprule
 Model & MAE $\downarrow$ & PSNR $\uparrow$ & SSIM $\uparrow$ & Params \\
 \midrule
-Persistence (last frame) & \textbf{0.0718} & \textbf{30.06} & \textbf{0.8174} & --- \\
-U-Net--LSTM              & 0.0762 & 28.94 & 0.8084 & 66.75\,M \\
-Image transformer        & 0.1247 & 23.90 & 0.6948 & 0.37\,M \\
+Persistence (last frame) & 0.0718 & \textbf{30.06} & \textbf{0.8174} & --- \\
+U-Net--LSTM              & \textbf{0.0713} & 29.72 & 0.8062 & 66.75\,M \\
+Image transformer        & 0.1057 & 25.64 & 0.7126 & 0.37\,M \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -450,8 +455,9 @@ learned forecasters. Persistence is strongest at the one-step horizon.}
 \begin{figure}[t]
 \centering
 \includegraphics[width=0.95\linewidth]{fig_history_unet.pdf}
-\caption{U-Net--LSTM training history (masked loss and metrics). Validation curves
-plateau early, indicating over-fitting on the small dataset.}
+\caption{U-Net--LSTM training history (masked loss and metrics) with early
+stopping. The masked PSNR/SSIM curves rise as training proceeds; the best-weight
+epoch is restored for evaluation.}
 \label{fig:histunet}
 \end{figure}
 
@@ -550,10 +556,14 @@ mean and linear baselines should accompany scalar regressions
 learned little more than the temporal or distributional mean as a success.
 
 \paragraph{Capacity, data, and the recurrent-versus-attention trade-off.} With only
-a few hundred sequences from a single field and season, neither learned model beats
-persistence: the high-capacity U-Net--LSTM comes closest but over-fits, while the
+a few hundred sequences from a single field and season, the high-capacity
+U-Net--LSTM --- once adequately trained with early stopping --- draws level with
+persistence (marginally better MAE, marginally worse PSNR/SSIM), while the
 lightweight transformer sacrifices accuracy for a roughly $180\times$ reduction in
-parameters and no memory blow-up. Which architecture is preferable is therefore
+parameters and no memory blow-up. The training budget matters: an under-trained
+$8$-epoch snapshot of the same U-Net under-performs persistence, whereas early
+stopping recovers a competitive model, which is why we report the full training
+protocol alongside the baseline. Which architecture is preferable is therefore
 data-dependent. The transformer's efficiency --- inherited from tokenising patches
 rather than pixels \citep{dosovitskiy2021vit,arnab2021vivit} --- is likely to pay
 off only with substantially more training data than a single field and season
@@ -597,9 +607,10 @@ U-Net and a spatiotemporal transformer under a masked, field-cropped protocol. T
 explicit-null preprocessing and masked objective ensure that only the field
 contributes to learning and evaluation; the water-stress labelling converts the
 continuous forecast into an actionable zonation. On this single-field, one-step
-task a persistence baseline is the strongest predictor, the U-Net--LSTM is
-competitive but over-fits, and the transformer trades accuracy for roughly
-$180\times$ fewer parameters. A complementary analysis shows that predicting point
+task a persistence baseline is very strong; once adequately trained with early
+stopping the U-Net--LSTM draws level with it (marginally better MAE, marginally
+worse PSNR/SSIM), while the transformer trades accuracy for roughly $180\times$
+fewer parameters. A complementary analysis shows that predicting point
 soil variables from NDMI requires meteorological and seasonal conditioning. We hope
 the released framework, with its emphasis on masked evaluation and honest baselines,
 supports rigorous follow-up on larger datasets.

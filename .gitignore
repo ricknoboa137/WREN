@@ -54,3 +54,6 @@ paper/main.pdf
 Thumbs.db
 .vscode/
 .idea/
+
+# figure-generation provenance
+paper/figures/metrics.txt

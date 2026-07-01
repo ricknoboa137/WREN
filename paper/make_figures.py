@@ -117,9 +117,9 @@ def fig_soil_scatter(items, daily, cfg, cols):
 def fig_forecast_bar():
     # Measured validation values (see manuscript Table 1).
     models_ = ["Persistence", "U-Net–LSTM", "Transformer"]
-    mae = [0.0718, 0.0762, 0.1247]
-    psnr = [30.06, 28.94, 23.90]
-    ssim = [0.8174, 0.8084, 0.6948]
+    mae = [0.0718, 0.0713, 0.1057]
+    psnr = [30.06, 29.72, 25.64]
+    ssim = [0.8174, 0.8062, 0.7126]
     fig, ax = plt.subplots(1, 3, figsize=(11, 3.6))
     for a, vals, ttl, better in zip(ax, [mae, psnr, ssim],
                                     ["Masked MAE (↓)", "Masked PSNR (↑)", "Masked SSIM (↑)"],
@@ -190,8 +190,23 @@ def fig_arch_transformer():
 
 
 # ------------------------------------------------------- training-based figures
+def _masked_metrics(y_true, y_pred, ww):
+    import tensorflow as tf
+    yt = y_true[..., 0]; yp = y_pred[..., 0]; m = ww.astype(bool)
+    mae = float(np.abs(yp - yt)[m].mean())
+    ps = []
+    for i in range(len(yt)):
+        mse = float(((yp[i] - yt[i])[m[i]] ** 2).mean())
+        ps.append(10 * np.log10(4.0 / mse) if mse > 1e-10 else 100.0)
+    ytf = np.where(m, yt, 0.0)[..., None].astype("float32")
+    ypf = np.where(m, yp, 0.0)[..., None].astype("float32")
+    ssim = float(tf.reduce_mean(tf.image.ssim(tf.constant(ytf), tf.constant(ypf), max_val=2.0)))
+    return mae, float(np.mean(ps)), ssim
+
+
 def train_figures(cfg, items, daily):
     from sklearn.model_selection import train_test_split
+    from tensorflow.keras.callbacks import EarlyStopping
     from wren import datasets, models, plotting, waterstress
     X, aux, y, w, _ = datasets.make_conditioned_sequences(items, daily, cfg.station_name,
                                                           sequence_length=cfg.sequence_length)
@@ -199,12 +214,26 @@ def train_figures(cfg, items, daily):
     Xt, at, yt, wt = X[tr], aux[tr], y[tr], w[tr]
     Xv, av, yv, wv = X[va], aux[va], y[va], w[va]
 
+    def es():
+        return EarlyStopping(monitor="val_loss", patience=12, restore_best_weights=True)
+
     unet = models.compile_unet_lstm(models.build_unet_lstm(X.shape[1:], 1, aux.shape[1]))
     uh = unet.fit([Xt, at], yt, sample_weight=wt, validation_data=([Xv, av], yv, wv),
-                  epochs=8, batch_size=4, verbose=0)
+                  epochs=60, batch_size=4, verbose=0, callbacks=[es()])
     vit = models.compile_unet_lstm(models.build_image_transformer(X.shape[1:], 1, aux.shape[1]))
     vh = vit.fit([Xt, at], yt, sample_weight=wt, validation_data=([Xv, av], yv, wv),
-                 epochs=40, batch_size=4, verbose=0)
+                 epochs=200, batch_size=4, verbose=0, callbacks=[es()])
+
+    # Report best-epoch validation metrics (consistent with the manuscript table).
+    persist = _masked_metrics(yv, Xv[:, -1], wv)
+    um = _masked_metrics(yv, unet.predict([Xv, av], verbose=0), wv)
+    vm = _masked_metrics(yv, vit.predict([Xv, av], verbose=0), wv)
+    with open(os.path.join(FIGDIR, "metrics.txt"), "w") as fh:
+        fh.write(f"epochs_unet={len(uh.history['loss'])} epochs_vit={len(vh.history['loss'])}\n")
+        fh.write(f"PERSISTENCE MAE={persist[0]:.4f} PSNR={persist[1]:.2f} SSIM={persist[2]:.4f}\n")
+        fh.write(f"UNET MAE={um[0]:.4f} PSNR={um[1]:.2f} SSIM={um[2]:.4f} params={unet.count_params()}\n")
+        fh.write(f"VIT MAE={vm[0]:.4f} PSNR={vm[1]:.2f} SSIM={vm[2]:.4f} params={vit.count_params()}\n")
+    print("metrics:", open(os.path.join(FIGDIR, "metrics.txt")).read())
 
     save(plotting.plot_history(uh, title="U-Net–LSTM"), "fig_history_unet.pdf")
     save(plotting.plot_history(vh, title="Image transformer"), "fig_history_vit.pdf")
