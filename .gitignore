@@ -37,6 +37,18 @@ env/
 # --- Notebooks ---
 .ipynb_checkpoints/
 
+# --- LaTeX build artifacts ---
+*.aux
+*.bbl
+*.blg
+*.log
+*.out
+*.synctex.gz
+*.fdb_latexmk
+*.fls
+*.toc
+paper/main.pdf
+
 # --- OS / editor ---
 .DS_Store
 Thumbs.db

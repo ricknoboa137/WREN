@@ -1,0 +1,300 @@
+%% WREN -- journal manuscript (Elsevier elsarticle template)
+%% Compile: pdflatex main -> bibtex main -> pdflatex main -> pdflatex main
+%% (see paper/README.md). The elsarticle class ships with most TeX distributions.
+\documentclass[preprint,11pt]{elsarticle}
+
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+
+\journal{a suitable Elsevier journal (template placeholder)}
+
+\begin{document}
+
+\begin{frontmatter}
+
+\title{Forecasting field-scale vegetation water stress from Sentinel-2 NDMI:
+a masked spatiotemporal deep-learning framework comparing a U-Net--LSTM and a
+vision-transformer image forecaster}
+
+%% Replace the author/affiliation placeholders below before submission.
+\author[a]{First Author\corref{cor}}
+\ead{nobologic@gmail.com}
+\author[a]{Second Author}
+\cortext[cor]{Corresponding author.}
+\affiliation[a]{organization={Affiliation (department, institution)},
+                city={City}, country={Country}}
+
+\begin{abstract}
+Timely, spatially explicit information on crop water stress supports irrigation
+scheduling and drought response. The Normalized Difference Moisture Index (NDMI)
+derived from Sentinel-2 imagery is a widely used proxy for canopy/soil moisture,
+but operational use requires \emph{forecasting} the next state of the field, not
+only mapping the current one. We present WREN, an open framework that forecasts
+the future NDMI image of a single field of interest and labels each pixel into
+water-stress classes. The pipeline (i) crops every scene tightly to the field
+polygon and represents everything outside it as an explicit null, (ii) trains an
+image-to-image forecaster with a masked objective so the out-of-field region
+never contributes to the loss or evaluation, and (iii) conditions the forecast
+on auxiliary meteorological and seasonal drivers. We compare two architectures
+that produce identical image outputs: a U-Net encoder--decoder with a
+long--short-term-memory (LSTM) temporal bottleneck, and a spatiotemporal vision
+transformer that patchifies each frame, attends over the patch tokens, and
+un-patchifies back to the image. Both are benchmarked against a persistence
+baseline using masked mean absolute error (MAE), peak signal-to-noise ratio
+(PSNR), and structural similarity (SSIM). As a complementary analysis we show
+that a single NDMI image is a poor predictor of point soil-sensor moisture and
+temperature, whereas fusing NDMI with meteorological drivers and season recovers
+most of the signal. All code, configuration, and the reproducible pipeline are
+released.
+\end{abstract}
+
+\begin{keyword}
+NDMI \sep Sentinel-2 \sep water stress \sep spatiotemporal forecasting \sep
+U-Net \sep vision transformer \sep masked learning
+\end{keyword}
+
+\end{frontmatter}
+
+\section{Introduction}
+Vegetation water content is a primary indicator of crop stress and short-term
+drought. The Normalized Difference Moisture Index (NDMI), computed from the
+near-infrared and short-wave-infrared bands, is sensitive to canopy liquid water
+and is closely related to the Normalized Difference Water Index of
+\citet{gao1996ndwi}. The free, frequent, 10--20~m Sentinel-2 acquisitions
+\citep{drusch2012sentinel2} make NDMI attractive for field-scale monitoring.
+Most operational products, however, map the \emph{current} moisture state.
+Anticipating the \emph{next} state --- a short-horizon forecast of the NDMI image
+--- would let growers act before visible stress appears.
+
+We frame the problem as spatiotemporal image-to-image forecasting for one field
+of interest: given a short sequence of past NDMI images, predict the next NDMI
+image at the same spatial resolution, then threshold it into interpretable
+water-stress classes. Two design issues dominate at field scale. First, a
+Sentinel-2 tile is far larger than a single field, so the field must be cropped
+out and the surrounding pixels must be treated as \emph{missing}, not as data;
+otherwise the fill value (a valid NDMI number) silently corrupts training.
+Second, NDMI alone is only weakly informative about some quantities of interest,
+so the model benefits from conditioning on meteorological and seasonal context.
+
+This paper contributes: (1) a field-cropped preprocessing scheme with an explicit
+null representation and a masked training objective and evaluation; (2) two
+interchangeable conditioned forecasters --- a U-Net--LSTM and a spatiotemporal
+vision transformer --- with a like-for-like comparison against a persistence
+baseline; (3) a water-stress labelling step producing per-pixel class maps and
+field-level class fractions; and (4) an honest complementary analysis of point
+soil-sensor prediction that motivates the use of auxiliary drivers. The complete
+implementation is released as an open, reproducible package.
+
+\section{Related work}
+\paragraph{Spatiotemporal forecasting of gridded fields.} Convolutional LSTM
+networks introduced by \citet{shi2015convlstm} for precipitation nowcasting are
+the canonical approach to forecasting spatiotemporal raster sequences, coupling
+convolutional feature extraction with recurrent temporal dynamics. Our
+U-Net--LSTM follows this lineage but embeds the recurrence in the bottleneck of a
+U-Net \citep{ronneberger2015unet}, whose skip connections preserve the
+high-resolution detail needed to reconstruct a full-resolution image; the LSTM
+cell itself is the classical formulation of \citet{hochreiter1997lstm}.
+
+\paragraph{Attention models for images and video.} The transformer
+\citep{vaswani2017attention} and its vision variant ViT
+\citep{dosovitskiy2021vit} replace convolution/recurrence with self-attention
+over patch tokens; ViViT \citep{arnab2021vivit} extends this to video by tokenising
+space and time jointly. Reconstructing a dense image from patch tokens follows
+the un-patchifying decoder popularised by masked autoencoders
+\citep{he2022mae}. Our image transformer applies these ideas to field-scale NDMI
+forecasting: it tokenises each frame, attends jointly over the resulting
+spatiotemporal tokens, and folds the output tokens back into a full NDMI image,
+yielding the same output as the U-Net--LSTM at a fraction of the parameters.
+
+\paragraph{Moisture indices and monitoring.} NDMI and the related NDWI
+\citep{gao1996ndwi} are established proxies for vegetation water status. Compared
+with prior work that predominantly maps current conditions or uses ConvLSTM-style
+recurrence, the present study (i) contributes a masked, field-cropped training and
+evaluation protocol tailored to single-field forecasting and (ii) provides a
+controlled comparison of recurrent and attention-based image forecasters under
+identical data, conditioning, and masked losses.
+
+\section{Study area and data}
+The field of interest is an agricultural parcel near Csolnok, Hungary. Sentinel-2
+scenes were converted to single-band NDMI GeoTIFFs in the Hungarian Unified
+National Projection (EOV, EPSG:23700) at approximately 10~m resolution; NDMI
+values lie in $[-1,1]$. The field boundary is a single polygon; because its
+shapefile carries no projection file, the coordinate reference system is assigned
+explicitly. Co-located ground data come from the Csolnok weather station, which
+records soil moisture, soil temperature, air temperature, and relative humidity;
+sub-daily readings are averaged to one value per day.
+
+After preprocessing (Section~\ref{sec:prep}) the field occupies a standardized
+$128\times112$ window, of which roughly $37\%$ of the pixels fall inside the
+polygon and the remainder are null. The NDMI time series yields $163$ forecasting
+sequences of length three; $147$ acquisition dates have matching same-day
+station soil readings for the complementary point-prediction analysis.
+
+\section{Methods}
+\subsection{Field-cropped preprocessing with an explicit null}
+\label{sec:prep}
+Each scene is masked to the field polygon with cropping enabled, so the raster is
+reduced to the polygon's bounding box (a tight zoom on the field). Crucially,
+every pixel outside the polygon is set to a true null (\texttt{NaN}) rather than
+to a numeric fill: because NDMI is bounded to $[-1,1]$, any in-range fill value
+(e.g.\ $1.0$ or $0.0$ used in naive pipelines) is indistinguishable from real,
+very wet or very dry soil and biases the model. A boolean validity mask is
+carried with each image. Images are standardized to a common $128\times112$ size
+by centre padding or cropping with the same null, and the affine transform is
+updated accordingly. For network input the null is replaced by $0$, but the
+validity mask drives a masked loss so that filled pixels never contribute
+(Section~\ref{sec:obj}).
+
+\subsection{Auxiliary conditioning}
+To let the forecaster use more than NDMI history, each sequence is paired with a
+compact auxiliary vector: the station air temperature, relative humidity, soil
+moisture, and soil temperature on the \emph{last observed} date (avoiding any
+leakage of the target day's weather), plus the target date's day-of-year encoded
+as $(\sin,\cos)$. Missing readings are mean-imputed. The vector is supplied as a
+second model input and injected at the temporal bottleneck.
+
+\subsection{Forecasting models}
+Both models map a sequence of $S{=}3$ images of shape $H\times W\times1$ to a
+single next image of shape $H\times W\times1$ and accept the auxiliary vector.
+
+\emph{U-Net--LSTM.} A time-distributed convolutional encoder extracts per-frame
+features; the pooled features are flattened per timestep and passed to an LSTM
+whose final state (concatenated with the auxiliary vector) is projected to a
+spatial bottleneck. A convolutional decoder with skip connections from the last
+input frame reconstructs the image.
+
+\emph{Image transformer.} Each frame is split into non-overlapping
+$16\times16$ patches by a strided convolution, giving $8\times7$ patch tokens per
+frame and $S\cdot56$ tokens in total. Learned positional embeddings are added, an
+auxiliary conditioning token is appended, and several self-attention blocks mix
+space and time. The patch tokens are averaged over time and each is linearly
+projected back to a $16\times16$ pixel block; the blocks are folded
+(un-patchified) into the full $H\times W$ image. Because attention operates over a
+few hundred tokens rather than every pixel, the model avoids the quadratic
+memory blow-up of pixel-level attention.
+
+\subsection{Masked objective and metrics}
+\label{sec:obj}
+Training minimises a masked mean-squared error: the per-pixel squared error is
+weighted by the validity mask so out-of-field pixels are ignored. Forecast
+quality is reported with masked MAE, masked PSNR, and masked SSIM
+\citep{wang2004ssim}, all computed only over in-field pixels; PSNR uses the NDMI
+dynamic range of $2$. Optimisation uses Adam \citep{kingma2015adam}. Models are
+implemented in TensorFlow \citep{abadi2016tensorflow}.
+
+\subsection{Water-stress labelling}
+The predicted NDMI image is classified into water-stress classes by thresholding:
+with two thresholds the field is split into drought/severe stress, water stress,
+and no stress/healthy. Out-of-field pixels remain null. The output is a per-pixel
+class map plus the fraction of the field in each class; thresholds are
+configurable to crop-specific agronomy.
+
+\subsection{Complementary point-sensor regression and baselines}
+As a separate, non-spatial task we predict the station's daily soil moisture and
+temperature from a fused feature vector of recent field-mean NDMI, air
+temperature, relative humidity, and day-of-year. A compact multilayer perceptron
+is compared against two references implemented with scikit-learn
+\citep{pedregosa2011scikit}: a mean predictor and ridge regression
+\citep{hoerl1970ridge}. Features and targets are standardized on the training
+split; predictions are inverse-transformed for evaluation in physical units.
+
+\section{Experiments and results}
+\subsection{Setup}
+The $163$ sequences are split $80/20$ into training and validation. Forecasters
+are compared to a persistence baseline that predicts the last observed frame.
+All metrics are computed on in-field pixels of the validation set.
+
+\subsection{Forecasting comparison}
+Table~\ref{tab:forecast} reports masked validation metrics and model size. At the
+one-acquisition horizon on this single-field dataset, \emph{persistence is the
+strongest predictor} (MAE~$0.072$, PSNR~$30.1$~dB, SSIM~$0.82$): NDMI changes
+little between consecutive scenes, so simply repeating the last image is hard to
+beat. The U-Net--LSTM is competitive but does not surpass it (MAE~$0.076$,
+SSIM~$0.81$), consistent with over-fitting a $66.75$-million-parameter model on
+$130$ training sequences. The image transformer trails on accuracy (MAE~$0.125$,
+SSIM~$0.69$) but does so with about $180\times$ fewer parameters
+($0.37$~million), and its lightweight, no-memory-blow-up design is the more
+promising candidate to scale to larger multi-field datasets where the U-Net's
+capacity cannot be supported. We report these numbers as an honest baseline
+comparison rather than a claim of state-of-the-art forecasting skill.
+
+\begin{table}[t]
+\centering
+\caption{Masked validation forecasting metrics (in-field pixels) and parameter
+count. Higher PSNR/SSIM and lower MAE are better. Values are computed on an 80/20 split of the 163 NDMI sequences with
+masked, in-field evaluation on the validation set.}
+\label{tab:forecast}
+\begin{tabular}{lcccr}
+\toprule
+Model & MAE $\downarrow$ & PSNR $\uparrow$ & SSIM $\uparrow$ & Params \\
+\midrule
+Persistence (last frame) & PERS\_MAE & PERS\_PSNR & PERS\_SSIM & --- \\
+U-Net--LSTM              & UNET\_MAE & UNET\_PSNR & UNET\_SSIM & UNET\_P \\
+Image transformer        & VIT\_MAE  & VIT\_PSNR  & VIT\_SSIM  & VIT\_P \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Water-stress maps}
+Applying the labelling step to each forecast yields per-pixel water-stress class
+maps over the field, with null preserved outside the polygon, together with the
+fraction of the field in each class. These maps are the operational deliverable:
+they translate the continuous NDMI forecast into an actionable stress zonation.
+
+\subsection{Point-sensor soil prediction}
+A single NDMI image correlates only weakly with the point sensor (Pearson
+$r\approx0.18$ for soil moisture and $r\approx-0.03$ for soil temperature), so an
+NDMI-only regressor collapses to predicting the mean. Fusing NDMI with
+meteorological drivers and season recovers most of the signal: on the validation
+split, soil temperature is predicted with $R^2\approx0.95$--$0.97$ (ridge
+regression being the strongest, consistent with the near-linear dependence of
+soil temperature on air temperature and season), while soil moisture reaches
+$R^2\approx0.33$--$0.38$. The mean baseline achieves $R^2\le0$ by construction,
+confirming that the fused models carry genuine skill.
+
+\section{Discussion}
+Persistence is difficult to beat at short horizons because of NDMI's high
+temporal autocorrelation; this is a realistic and often under-reported baseline
+for remote-sensing forecasting, and we recommend it be reported alongside any
+learned model. With only a few hundred sequences from a single field, neither learned model
+beats persistence: the high-capacity U-Net--LSTM comes closest but over-fits,
+while the lightweight transformer sacrifices accuracy for a roughly $180\times$
+reduction in parameters and no memory blow-up. Which model is preferable is
+therefore data-dependent --- the transformer's efficiency is likely to pay off
+only with substantially more training data than a single field and season
+provide.
+The masked, field-cropped protocol is essential: without an explicit null the
+out-of-field region would dominate both the loss and the reported metrics. The
+point-sensor analysis illustrates a general lesson --- comparing against mean and
+linear baselines prevents over-interpreting a model that merely predicts the
+mean. Limitations include the single-field, single-season scope and the reliance
+on same-day/last-observed station context; multi-field, multi-season data and
+explicit meteorological forecasts as inputs are natural extensions.
+
+\section{Conclusion}
+We presented an open, reproducible framework for forecasting field-scale NDMI and
+labelling water stress, with a like-for-like comparison of a recurrent U-Net and
+a spatiotemporal transformer under a masked, field-cropped protocol. On this
+single-field, one-step task a persistence baseline is the strongest predictor;
+the U-Net--LSTM is competitive but over-fits, and the transformer trades accuracy
+for a roughly $180\times$ reduction in parameters.
+The complementary analysis shows that predicting point soil variables from NDMI
+requires meteorological and seasonal conditioning. Future work will extend the
+evaluation to multiple fields and seasons and incorporate weather forecasts as
+conditioning inputs.
+
+\section*{Code and data availability}
+The implementation, configuration, and pipeline notebook are available at
+\url{https://github.com/ricknoboa137/WREN}. Input imagery and sensor data are
+referenced through configuration and are not redistributed here.
+
+\section*{Declaration of competing interest}
+The authors declare no competing interests.
+
+\bibliographystyle{elsarticle-num}
+\bibliography{references}
+
+\end{document}

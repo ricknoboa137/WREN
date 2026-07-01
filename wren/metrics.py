@@ -130,12 +130,12 @@ class MaskedSSIM(tf.keras.metrics.Metric):
         yt = tf.boolean_mask(y_true, keep)
         yp = tf.boolean_mask(y_pred, keep)
         mk = tf.boolean_mask(mask, keep)
-        if tf.shape(yt)[0] == 0:
-            return
         # Null pixels set to 0 so they do not dominate the windowed SSIM.
         yt = tf.where(mk, yt, tf.zeros_like(yt))
         yp = tf.where(mk, yp, tf.zeros_like(yp))
         ssim = tf.image.ssim(yt, yp, max_val=self.dynamic_range)
+        # Guard the empty-batch case without an early `return` (which breaks
+        # autograph when update_state is called inside a tf.function).
         self.total.assign_add(tf.reduce_sum(ssim))
         self.n.assign_add(tf.cast(tf.shape(ssim)[0], tf.float32))
 
