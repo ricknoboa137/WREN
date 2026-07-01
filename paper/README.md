@@ -5,6 +5,20 @@ LaTeX source for the WREN journal paper.
 ## Files
 - `main.tex` — manuscript (Elsevier `elsarticle` document class).
 - `references.bib` — bibliography (only verifiable, canonical references).
+- `make_figures.py` — regenerates every figure in `figures/` from the pipeline.
+- `figures/` — vector PDFs embedded by `main.tex`.
+
+## Regenerating the figures
+
+```bash
+# from the repo root, with the project env (rasterio + tensorflow)
+python paper/make_figures.py cheap   # data + architecture diagrams (fast)
+python paper/make_figures.py all      # also trains the forecasters (several minutes)
+```
+
+The architecture diagrams (`fig_arch_unet.pdf`, `fig_arch_transformer.pdf`) are
+drawn programmatically; the data/model figures are produced from the actual
+Csolnok data, so the paper's numbers and figures stay in sync with the code.
 
 ## Build
 

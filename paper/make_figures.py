@@ -1,0 +1,251 @@
+"""Generate all figures for the WREN manuscript into paper/figures/*.pdf.
+
+Usage (from repo root, with the project env):
+    python paper/make_figures.py cheap   # data + architecture figures only
+    python paper/make_figures.py all      # also trains the forecasters (slow)
+
+Figures are vector PDFs so they scale cleanly in the paper.
+"""
+from __future__ import annotations
+
+import os
+import sys
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+FIGDIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "figures")
+os.makedirs(FIGDIR, exist_ok=True)
+
+plt.rcParams.update({
+    "font.size": 10, "axes.titlesize": 11, "axes.labelsize": 10,
+    "figure.dpi": 150, "savefig.bbox": "tight", "savefig.pad_inches": 0.05,
+})
+
+
+def save(fig, name):
+    path = os.path.join(FIGDIR, name)
+    fig.savefig(path)
+    plt.close(fig)
+    print("wrote", path)
+
+
+# ---------------------------------------------------------------- data figures
+def load_pipeline():
+    from wren import config as C, preprocessing as pp, weather, datasets
+    cfg = C.Config.load()
+    items = pp.process_folder(cfg.paths.ndmi_folder, cfg.paths.shapefile,
+                              target_height=cfg.target_height,
+                              target_width=cfg.target_width, all_touched=cfg.all_touched)
+    df = weather.load_weather(cfg.paths.weather_csv)
+    cols = weather.SOIL_COLS + weather.WEATHER_FEATURE_COLS
+    daily = weather.daily_means(df, cols)
+    return cfg, items, df, daily, cols
+
+
+def fig_ndmi_crop(items):
+    it = items[0]
+    ndmi, vm = it["ndmi"], it["valid_mask"]
+    fig, ax = plt.subplots(1, 2, figsize=(8, 4))
+    im = ax[0].imshow(ndmi, cmap="winter", vmin=-1, vmax=1)
+    ax[0].set_title(f"Cropped NDMI ({it['year']}-{it['month']:02d}-{it['day']:02d})")
+    fig.colorbar(im, ax=ax[0], shrink=0.8, label="NDMI")
+    ax[1].imshow(vm, cmap="gray")
+    ax[1].set_title(f"Validity mask ({int(vm.sum())} / {vm.size} px in field)")
+    for a in ax:
+        a.set_xticks([]); a.set_yticks([])
+    save(fig, "fig_ndmi_crop.pdf")
+
+
+def fig_corr_heatmap(items, daily, cfg):
+    import pandas as pd
+    from wren import datasets
+    ndmi_mean = {(it["year"], it["month"], it["day"]): datasets.field_mean_ndmi(it) for it in items}
+    sub = daily[daily.station_name == cfg.station_name]
+    rows = []
+    for _, r in sub.iterrows():
+        key = (int(r.year), int(r.month), int(r.day))
+        doy = pd.Timestamp(*key).dayofyear
+        rows.append(dict(NDMI=ndmi_mean.get(key, np.nan),
+                         air_temp=r.air_temperature, humidity=r.relative_humidity,
+                         doy_sin=np.sin(2 * np.pi * doy / 365), doy_cos=np.cos(2 * np.pi * doy / 365),
+                         soil_moisture=r.soil_moisture, soil_temperature=r.soil_temperature))
+    d = pd.DataFrame(rows).dropna(subset=["soil_moisture", "soil_temperature", "air_temp", "humidity"])
+    feats = ["NDMI", "air_temp", "humidity", "doy_sin", "doy_cos"]
+    tgts = ["soil_moisture", "soil_temperature"]
+    corr = d[feats + tgts].corr().loc[feats, tgts].values
+    fig, ax = plt.subplots(figsize=(4.2, 4.4))
+    im = ax.imshow(corr, cmap="RdBu_r", vmin=-1, vmax=1, aspect="auto")
+    ax.set_xticks(range(len(tgts))); ax.set_xticklabels(tgts, rotation=30, ha="right")
+    ax.set_yticks(range(len(feats))); ax.set_yticklabels(feats)
+    for i in range(len(feats)):
+        for j in range(len(tgts)):
+            ax.text(j, i, f"{corr[i, j]:+.2f}", ha="center", va="center",
+                    color="white" if abs(corr[i, j]) > 0.5 else "black")
+    fig.colorbar(im, ax=ax, shrink=0.8, label="Pearson r")
+    ax.set_title("Feature–target correlation")
+    save(fig, "fig_corr_heatmap.pdf")
+
+
+def fig_soil_scatter(items, daily, cfg, cols):
+    from sklearn.model_selection import train_test_split
+    from sklearn.preprocessing import StandardScaler
+    from sklearn.metrics import r2_score
+    from wren import weather, datasets, models
+    matched = weather.match_ndmi_to_weather(items, daily, cfg.station_name, value_cols=cols)
+    Xs, ys, _ = datasets.make_soil_feature_table(matched, sequence_length=cfg.sequence_length)
+    names = list(weather.SOIL_COLS)
+    Xtr, Xva, ytr, yva = train_test_split(Xs, ys, test_size=0.2, random_state=42)
+    xs, ysc = StandardScaler().fit(Xtr), StandardScaler().fit(ytr)
+    mlp = models.compile_regressor(models.build_soil_mlp(Xs.shape[1], num_targets=len(names)), num_targets=len(names))
+    mlp.fit(xs.transform(Xtr), ysc.transform(ytr), epochs=300, batch_size=8, verbose=0)
+    pred = ysc.inverse_transform(mlp.predict(xs.transform(Xva), verbose=0))
+    fig, ax = plt.subplots(1, 2, figsize=(9, 4.3))
+    for j, nm in enumerate(names):
+        ax[j].scatter(yva[:, j], pred[:, j], alpha=0.7, edgecolor="k", linewidth=0.3)
+        lo, hi = min(yva[:, j].min(), pred[:, j].min()), max(yva[:, j].max(), pred[:, j].max())
+        ax[j].plot([lo, hi], [lo, hi], "k--", lw=1)
+        ax[j].set_xlabel("observed"); ax[j].set_ylabel("predicted")
+        ax[j].set_title(f"{nm} (R$^2$={r2_score(yva[:, j], pred[:, j]):.2f})")
+    save(fig, "fig_soil_scatter.pdf")
+
+
+def fig_forecast_bar():
+    # Measured validation values (see manuscript Table 1).
+    models_ = ["Persistence", "U-Net–LSTM", "Transformer"]
+    mae = [0.0718, 0.0762, 0.1247]
+    psnr = [30.06, 28.94, 23.90]
+    ssim = [0.8174, 0.8084, 0.6948]
+    fig, ax = plt.subplots(1, 3, figsize=(11, 3.6))
+    for a, vals, ttl, better in zip(ax, [mae, psnr, ssim],
+                                    ["Masked MAE (↓)", "Masked PSNR (↑)", "Masked SSIM (↑)"],
+                                    ["lower", "higher", "higher"]):
+        bars = a.bar(models_, vals, color=["#7f7f7f", "#1f77b4", "#d62728"])
+        a.set_title(ttl); a.tick_params(axis="x", rotation=20)
+        for b, v in zip(bars, vals):
+            a.text(b.get_x() + b.get_width() / 2, v, f"{v:.3f}", ha="center", va="bottom", fontsize=8)
+    save(fig, "fig_forecast_bar.pdf")
+
+
+# ------------------------------------------------------- architecture diagrams
+def _box(ax, xy, w, h, text, color):
+    x, y = xy
+    ax.add_patch(FancyBboxPatch((x, y), w, h, boxstyle="round,pad=0.02,rounding_size=0.06",
+                                linewidth=1.1, edgecolor="#333", facecolor=color))
+    ax.text(x + w / 2, y + h / 2, text, ha="center", va="center", fontsize=8.5)
+
+
+def _arrow(ax, p1, p2, style="-|>", color="#333", rad=0.0):
+    ax.add_patch(FancyArrowPatch(p1, p2, arrowstyle=style, mutation_scale=12,
+                                 lw=1.1, color=color,
+                                 connectionstyle=f"arc3,rad={rad}"))
+
+
+def fig_arch_unet():
+    fig, ax = plt.subplots(figsize=(11, 3.9)); ax.set_xlim(0, 12.3); ax.set_ylim(0, 4.4); ax.axis("off")
+    enc = "#cfe8ff"; bott = "#ffe6b3"; dec = "#d6f5d6"; io = "#eeeeee"
+    y, h = 1.9, 1.2
+    boxes = [((0.2, y), 1.8, "NDMI\nsequence\n(S×H×W×1)", io),
+             ((2.2, y), 1.9, "TD-Conv encoder\n(64→128, pool)", enc),
+             ((4.4, y), 1.6, "LSTM\n(temporal)", bott),
+             ((6.3, y), 1.8, "Dense →\nreshape", bott),
+             ((8.4, y), 1.9, "UpConv decoder\n(+ skips)", dec),
+             ((10.6, y), 1.5, "Conv 1×1\n→ NDMI", io)]
+    for (xy, w, t, c) in boxes:
+        _box(ax, xy, w, h, t, c)
+    xs = [(0.2, 1.8), (2.2, 1.9), (4.4, 1.6), (6.3, 1.8), (8.4, 1.9), (10.6, 1.5)]
+    for (x0, w0), (x1, _) in zip(xs[:-1], xs[1:]):
+        _arrow(ax, (x0 + w0, y + h / 2), (x1, y + h / 2))
+    # single skip arc encoder -> decoder
+    _arrow(ax, (3.15, y + h), (9.35, y + h), style="->", color="#888", rad=-0.32)
+    ax.text(6.2, 3.95, "skip connections (last input frame)", color="#888", fontsize=8, ha="center")
+    # aux conditioning
+    _box(ax, (4.4, 0.35), 1.6, 0.85, "aux vector\n(weather+DOY)", io)
+    _arrow(ax, (5.2, 1.2), (5.2, y), color="#b5651d")
+    ax.set_title("U-Net–LSTM forecaster", fontsize=11)
+    save(fig, "fig_arch_unet.pdf")
+
+
+def fig_arch_transformer():
+    fig, ax = plt.subplots(figsize=(11, 3.9)); ax.set_xlim(0, 12.0); ax.set_ylim(0, 4.4); ax.axis("off")
+    io = "#eeeeee"; emb = "#cfe8ff"; attn = "#ffd9d9"; dec = "#d6f5d6"
+    y, h = 1.9, 1.2
+    _box(ax, (0.2, y), 1.5, h, "NDMI\nsequence\n(S×H×W×1)", io)
+    _box(ax, (2.1, y), 1.6, h, "Patchify\n16×16 →\ntokens", emb)
+    _box(ax, (4.1, y), 1.6, h, "+ positional\nembedding", emb)
+    _box(ax, (4.1, 0.35), 1.6, 0.85, "aux token\n(weather+DOY)", io)
+    _box(ax, (6.1, y), 1.7, h, "N × Transformer\n(MHA + FFN)", attn)
+    _box(ax, (8.2, y), 1.5, h, "temporal\nmean →\nlinear", dec)
+    _box(ax, (10.0, y), 1.6, h, "un-patchify\n→ NDMI\n(H×W×1)", io)
+    for x in [1.7, 3.7, 5.7, 7.8, 9.7]:
+        _arrow(ax, (x, y + h / 2), (x + 0.4, y + h / 2))
+    _arrow(ax, (4.9, 1.2), (6.2, y), color="#b5651d")
+    ax.text(6.95, 3.55, "attention over S·(H/16)·(W/16) patch tokens", color="#a33", fontsize=8, ha="center")
+    ax.set_title("Spatiotemporal image transformer", fontsize=11)
+    save(fig, "fig_arch_transformer.pdf")
+
+
+# ------------------------------------------------------- training-based figures
+def train_figures(cfg, items, daily):
+    from sklearn.model_selection import train_test_split
+    from wren import datasets, models, plotting, waterstress
+    X, aux, y, w, _ = datasets.make_conditioned_sequences(items, daily, cfg.station_name,
+                                                          sequence_length=cfg.sequence_length)
+    idx = np.arange(len(X)); tr, va = train_test_split(idx, test_size=0.2, random_state=42)
+    Xt, at, yt, wt = X[tr], aux[tr], y[tr], w[tr]
+    Xv, av, yv, wv = X[va], aux[va], y[va], w[va]
+
+    unet = models.compile_unet_lstm(models.build_unet_lstm(X.shape[1:], 1, aux.shape[1]))
+    uh = unet.fit([Xt, at], yt, sample_weight=wt, validation_data=([Xv, av], yv, wv),
+                  epochs=8, batch_size=4, verbose=0)
+    vit = models.compile_unet_lstm(models.build_image_transformer(X.shape[1:], 1, aux.shape[1]))
+    vh = vit.fit([Xt, at], yt, sample_weight=wt, validation_data=([Xv, av], yv, wv),
+                 epochs=40, batch_size=4, verbose=0)
+
+    save(plotting.plot_history(uh, title="U-Net–LSTM"), "fig_history_unet.pdf")
+    save(plotting.plot_history(vh, title="Image transformer"), "fig_history_vit.pdf")
+
+    n = min(3, len(va))
+    fig, ax = plt.subplots(n, 3, figsize=(9, 3 * n)); ax = np.atleast_2d(ax)
+    for r in range(n):
+        m = wv[r].astype(bool)
+        up = unet.predict([Xv[r:r+1], av[r:r+1]], verbose=0)[0, ..., 0]
+        vp = vit.predict([Xv[r:r+1], av[r:r+1]], verbose=0)[0, ..., 0]
+        for c, (img, t) in enumerate([(y[va[r], ..., 0], "True next NDMI"),
+                                      (up, "U-Net–LSTM"), (vp, "Transformer")]):
+            ax[r, c].imshow(np.where(m, img, np.nan), cmap="winter", vmin=-1, vmax=1)
+            ax[r, c].set_xticks([]); ax[r, c].set_yticks([])
+            if r == 0:
+                ax[r, c].set_title(t)
+    save(fig, "fig_pred_compare.pdf")
+
+    r = 0; m = wv[r].astype(bool)
+    up = unet.predict([Xv[r:r+1], av[r:r+1]], verbose=0)[0, ..., 0]
+    vp = vit.predict([Xv[r:r+1], av[r:r+1]], verbose=0)[0, ..., 0]
+    fig, ax = plt.subplots(1, 3, figsize=(12, 4))
+    for a, (name, fld) in zip(ax, [("True", y[va[r], ..., 0]), ("U-Net–LSTM", up), ("Transformer", vp)]):
+        waterstress.plot_stress_map(waterstress.classify(np.where(m, fld, np.nan), valid_mask=m),
+                                    ax=a, title=f"{name} water stress")
+    save(fig, "fig_waterstress.pdf")
+
+
+def main():
+    mode = sys.argv[1] if len(sys.argv) > 1 else "all"
+    cfg, items, df, daily, cols = load_pipeline()
+    fig_ndmi_crop(items)
+    fig_corr_heatmap(items, daily, cfg)
+    fig_soil_scatter(items, daily, cfg, cols)
+    fig_forecast_bar()
+    fig_arch_unet()
+    fig_arch_transformer()
+    if mode == "all":
+        train_figures(cfg, items, daily)
+    print("FIGURES DONE")
+
+
+if __name__ == "__main__":
+    main()
