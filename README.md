@@ -113,6 +113,27 @@ model = models.compile_unet_lstm(models.build_unet_lstm(X.shape[1:]))
 model.fit(X, y, sample_weight=w, epochs=10, validation_split=0.2)
 ```
 
+## Trained models
+
+Train both forecasters with early stopping and save the best weights:
+
+```bash
+python scripts/train_and_save.py    # -> artifacts/models/ (git-ignored)
+```
+
+This writes `unet_lstm.weights.h5`, `image_transformer.weights.h5`, a full
+`SavedModel` per model (best effort), and `manifest.json` (architecture args +
+validation metrics). Reload weights by rebuilding the architecture:
+
+```python
+from wren import models
+m = models.build_image_transformer((3, 128, 112, 1), 1, aux_dim=6)
+m.load_weights("artifacts/models/image_transformer.weights.h5")
+```
+
+Model files are large (the U-Net is ~67M params) and stay out of git; re-run the
+script to regenerate them.
+
 ## Notes
 
 - Rasters and the field shapefile use the Hungarian EOV CRS (**EPSG:23700**).
