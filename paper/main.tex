@@ -343,14 +343,22 @@ agronomy (defaults $t_1{=}0.0$, $t_2{=}0.2$).
 
 \subsection{Complementary point-sensor regression and baselines}
 \label{sec:soil}
-As a separate, non-spatial task we predict the station's daily soil moisture and
-temperature from a fused feature vector: the field-mean NDMI over the three most
-recent acquisitions, the same-day air temperature and relative humidity, and the
-cyclic day-of-year. A compact multilayer perceptron with dropout
+This subsection is a \emph{complementary, non-spatial} analysis whose sole purpose
+is to justify conditioning the image forecaster on weather and season
+(Section~\ref{sec:models}); it is not a soil-moisture retrieval method and is
+independent of the forecasting results in
+Sections~\ref{sec:results}.1--\ref{sec:results}.4. We predict the station's daily
+soil moisture and temperature from a fused feature vector: the field-mean NDMI over
+the three most recent acquisitions, the same-day air temperature and relative
+humidity, and the cyclic day-of-year. A compact multilayer perceptron with dropout
 \citep{srivastava2014dropout} is compared against two references implemented with
-scikit-learn \citep{pedregosa2011scikit}: a mean predictor and ridge regression
-\citep{hoerl1970ridge}. Features and targets are standardized on the training split
-and predictions inverse-transformed for evaluation in physical units.
+scikit-learn \citep{pedregosa2011scikit}: a \emph{mean predictor}
+(\texttt{DummyRegressor}, which outputs the training-set mean and therefore has no
+skill by construction) and \emph{ridge regression} \citep{hoerl1970ridge} on the
+same features. Reporting these references guards against over-interpreting a model
+that merely reverts to the mean. Features and targets are standardized on the
+training split and predictions inverse-transformed for evaluation in physical
+units.
 
 \subsection{Implementation}
 \label{sec:impl}
@@ -503,11 +511,18 @@ informative: soil temperature is strongly tied to air temperature ($r\approx0.95
 and to the seasonal cosine ($r\approx-0.91$), and soil moisture to humidity and air
 temperature. Fusing these signals recovers most of the target
 (Table~\ref{tab:soil}, Fig.~\ref{fig:scatter}): soil temperature reaches
-$R^2\approx0.95$--$0.97$ (ridge regression being strongest, consistent with the
-near-linear dependence), while soil moisture reaches $R^2\approx0.33$--$0.38$. The
-mean baseline achieves $R^2\le0$ by construction, confirming that the fused models
-carry genuine skill and that reporting such baselines is necessary to avoid
-over-interpreting a mean-reverting predictor.
+$R^2\approx0.95$--$0.97$ (ridge regression being strongest), while soil moisture
+reaches $R^2\approx0.33$--$0.38$. The mean baseline achieves $R^2\le0$ by
+construction, confirming that the fused models carry genuine skill and that
+reporting such baselines is necessary to avoid over-interpreting a mean-reverting
+predictor. Two caveats bound the interpretation. First, the high soil-temperature
+score is \emph{near-tautological}: soil temperature follows air temperature and the
+seasonal cycle almost linearly, so a ridge model on those inputs is expected to
+excel and the number says little about NDMI or about moisture forecasting. Second,
+this scalar station-level task is distinct from the image forecasting that is the
+paper's focus; we include it only to show that a single NDMI image is insufficient
+on its own (motivating the auxiliary conditioning of Section~\ref{sec:models}), not
+as a soil-property retrieval result.
 
 \begin{figure}[t]
 \centering
@@ -519,9 +534,14 @@ NDMI alone is weak; air temperature, humidity, and season carry most of the sign
 
 \begin{table}[t]
 \centering
-\caption{Point-sensor prediction on the validation split (physical units).
-$R^2$: coefficient of determination; MAE in \%\,vol.\ (moisture) and $^{\circ}$C
-(temperature). The mean baseline is uninformative by construction.}
+\caption{Complementary (non-spatial) point-sensor prediction on the validation
+split (physical units), included only to motivate the forecaster's auxiliary
+conditioning. The \emph{Mean baseline} is scikit-learn's \texttt{DummyRegressor}
+(training-set mean; no skill by construction) and \emph{Ridge} is ridge regression
+\citep{hoerl1970ridge}; both use the same fused features as the Fusion MLP. $R^2$:
+coefficient of determination; MAE in \%\,vol.\ (moisture) and $^{\circ}$C
+(temperature). The high soil-temperature $R^2$ is near-tautological (soil
+temperature tracks air temperature and season) and should not be over-interpreted.}
 \label{tab:soil}
 \begin{tabular}{lcccc}
 \toprule
