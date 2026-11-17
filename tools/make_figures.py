@@ -1,10 +1,11 @@
-"""Generate all figures for the WREN manuscript into paper/figures/*.pdf.
+"""Generate all figures for the WREN manuscript into the figures/ folder of the paper repository.
 
 Usage (from repo root, with the project env):
-    python paper/make_figures.py cheap   # data + architecture figures only
-    python paper/make_figures.py all      # also trains the forecasters (slow)
+    python tools/make_figures.py cheap   # data + architecture figures only
+    python tools/make_figures.py all      # also trains the forecasters (slow)
 
-Figures are vector PDFs so they scale cleanly in the paper.
+Figures are vector PDFs so they scale cleanly in the paper. The manuscript is kept in a
+separate repository (WREN-paper); set WREN_PAPER_DIR if it is not next to this one.
 """
 from __future__ import annotations
 
@@ -18,7 +19,9 @@ import numpy as np
 from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-FIGDIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "figures")
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PAPER_DIR = os.environ.get("WREN_PAPER_DIR", os.path.join(os.path.dirname(REPO), "WREN-paper"))
+FIGDIR = os.path.join(PAPER_DIR, "figures")
 os.makedirs(FIGDIR, exist_ok=True)
 
 plt.rcParams.update({

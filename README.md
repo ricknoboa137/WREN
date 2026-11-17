@@ -41,7 +41,7 @@ wren/                     # the package
   baselines.py            # mean / linear (Ridge) reference baselines
 scripts/preprocess.py     # CLI: cache the cropped NDMI stack to .npz
 notebooks/WREN_pipeline.ipynb   # clean end-to-end driver
-paper/                    # Elsevier (elsarticle) journal manuscript + refs
+tools/make_figures.py     # draws the figures of the paper (manuscript: repo WREN-paper)
 config.example.yaml       # copy to config.yaml and set your paths
 ```
 
