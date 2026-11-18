@@ -5,7 +5,7 @@ Usage (from repo root, with the project env):
     python tools/make_figures.py all      # also trains the forecasters (slow)
 
 Figures are vector PDFs so they scale cleanly in the paper. The manuscript is kept in a
-separate repository (WREN-paper); set WREN_PAPER_DIR if it is not next to this one.
+separate repository (WREN-Journal); set WREN_PAPER_DIR if it is not next to this one.
 """
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PAPER_DIR = os.environ.get("WREN_PAPER_DIR", os.path.join(os.path.dirname(REPO), "WREN-paper"))
+PAPER_DIR = os.environ.get("WREN_PAPER_DIR", os.path.join(os.path.dirname(REPO), "WREN-Journal"))
 FIGDIR = os.path.join(PAPER_DIR, "figures")
 os.makedirs(FIGDIR, exist_ok=True)
 
