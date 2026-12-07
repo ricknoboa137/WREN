@@ -1,0 +1,362 @@
+"""Data-driven analyses for the extended WREN manuscript (no model training).
+
+Everything here is computed directly from the NDMI rasters, the field polygon and the
+station records, so the numbers are deterministic and the forecasters' results in the
+paper (Table 2) are untouched.
+
+Usage (from the repo root, project env with TensorFlow for the SSIM):
+    python tools/extended_analysis.py
+
+Writes vector figures and ``extended_results.json`` into the figures/ folder of the
+paper repository (WREN-Journal), next to the figures made by make_figures.py.
+"""
+from __future__ import annotations
+
+import datetime
+import json
+import os
+import sys
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from make_figures import FIGDIR, save, load_pipeline  # noqa: E402
+from wren import config as C, datasets, preprocessing as pp, waterstress  # noqa: E402
+
+R = 2.0  # NDMI dynamic range
+RESULTS = {}
+
+
+# ------------------------------------------------------------------ helpers
+def metrics(y, p, m):
+    """Masked MAE, PSNR and SSIM, computed as in the paper (Section 2.5)."""
+    import tensorflow as tf
+    mae = float(np.abs(p - y)[m].mean())
+    ps = []
+    for i in range(len(y)):
+        mse = float(((p[i] - y[i])[m[i]] ** 2).mean())
+        ps.append(10 * np.log10(R ** 2 / mse) if mse > 1e-10 else 100.0)
+    yt = np.where(m, y, 0.0)[..., None].astype("float32")
+    yp = np.where(m, p, 0.0)[..., None].astype("float32")
+    ssim = float(tf.reduce_mean(tf.image.ssim(tf.constant(yt), tf.constant(yp), max_val=R)))
+    return {"mae": round(mae, 4), "psnr": round(float(np.mean(ps)), 2), "ssim": round(ssim, 4)}
+
+
+def per_sample_mae(y, p, m):
+    return np.array([np.abs(p[i] - y[i])[m[i]].mean() for i in range(len(y))])
+
+
+def date_of(it):
+    return datetime.date(it["year"], it["month"], it["day"])
+
+
+def kappa(a, b, k=3):
+    cm = np.zeros((k, k))
+    for i in range(k):
+        for j in range(k):
+            cm[i, j] = np.sum((a == i) & (b == j))
+    n = cm.sum()
+    po = np.trace(cm) / n
+    pe = (cm.sum(0) * cm.sum(1)).sum() / n ** 2
+    return float(po), float((po - pe) / (1 - pe)), cm
+
+
+def season(month):
+    return {12: "DJF", 1: "DJF", 2: "DJF", 3: "MAM", 4: "MAM", 5: "MAM",
+            6: "JJA", 7: "JJA", 8: "JJA"}.get(month, "SON")
+
+
+# ------------------------------------------------------------------ main
+def main():
+    from sklearn.model_selection import train_test_split
+    cfg, items, df, daily, cols = load_pipeline()
+    n_img = len(items)
+    dates = [date_of(it) for it in items]
+    levels = [os.path.basename(it["filepath"]).split("_")[1][3:] for it in items]   # L1C / L2A
+    stack = np.stack([it["ndmi"] for it in items])            # (T,H,W), NaN outside
+    valid = ~np.isnan(stack)
+
+    # ---------------------------------------------------------- data inventory
+    gaps = np.diff([d.toordinal() for d in dates])
+    bnd = pp.load_field(cfg.paths.shapefile)
+    geom = bnd.geometry.iloc[0]
+    cen = bnd.to_crs("EPSG:4326").geometry.iloc[0].centroid
+    st = df[df.station_name == cfg.station_name]
+    st_x, st_y = float(st.station_eovx.iloc[0]), float(st.station_eovy.iloc[0])
+    # EOV: station_eovy is the easting, station_eovx the northing
+    dist_km = float(np.hypot(geom.centroid.x - st_y, geom.centroid.y - st_x) / 1000)
+    sd = daily[daily.station_name == cfg.station_name]
+    in_field = valid.sum(axis=(1, 2))
+    RESULTS["inventory"] = {
+        "n_scenes": n_img, "first": str(dates[0]), "last": str(dates[-1]),
+        "per_year": {str(y): int(sum(d.year == y for d in dates)) for y in sorted({d.year for d in dates})},
+        "per_level": {lv: int(levels.count(lv)) for lv in sorted(set(levels))},
+        "per_month": {str(mn): int(sum(d.month == mn for d in dates)) for mn in range(1, 13)},
+        "gap_days": {"median": float(np.median(gaps)), "mean": round(float(gaps.mean()), 1),
+                     "p90": float(np.percentile(gaps, 90)), "max": int(gaps.max()),
+                     "share_le_5": round(float((gaps <= 5).mean()), 3),
+                     "share_gt_30": round(float((gaps > 30).mean()), 3)},
+        "field_area_ha": round(geom.area / 1e4, 2), "field_perimeter_m": round(geom.length, 0),
+        "centroid_lat": round(cen.y, 4), "centroid_lon": round(cen.x, 4),
+        "station_distance_km": round(dist_km, 2),
+        "station_days": int(len(sd)), "station_first": f"{int(sd.year.min())}",
+        "in_field_pixels_median": int(np.median(in_field)),
+        "in_field_pixels_min": int(in_field.min()), "in_field_pixels_max": int(in_field.max()),
+        "window_pixels": int(stack[0].size),
+    }
+
+    # Figure: study area (Hungary inset, field polygon over one scene, station)
+    import geopandas as gpd
+    import rasterio
+    from rasterio.plot import plotting_extent
+    hu_path = os.path.join(os.path.dirname(cfg.paths.shapefile),
+                           "hungary_administrative_boundaries_national_polygon.shp")
+    fig, ax = plt.subplots(1, 2, figsize=(10, 4.2), gridspec_kw={"width_ratios": [1, 1.25]})
+    if os.path.exists(hu_path):
+        hu = gpd.read_file(hu_path)
+        hu = hu.to_crs("EPSG:23700") if hu.crs is not None else hu.set_crs("EPSG:4326").to_crs("EPSG:23700")
+        hu.boundary.plot(ax=ax[0], color="k", lw=0.8)
+    ax[0].plot(geom.centroid.x, geom.centroid.y, marker="*", color="#d62728", ms=14)
+    ax[0].set_title("Location in Hungary", fontsize=10); ax[0].set_xticks([]); ax[0].set_yticks([])
+    ax[0].set_aspect("equal")
+    k = int(np.argmax([d.month == 5 for d in dates]))           # a spring scene
+    src_path = items[k]["filepath"]
+    minx, miny, maxx, maxy = geom.bounds
+    pad = 1200
+    with rasterio.open(src_path) as src:
+        win = rasterio.windows.from_bounds(minx - pad, miny - pad, maxx + pad, max(maxy, st_x) + pad, src.transform)
+        arr = src.read(1, window=win)
+        ext = plotting_extent(arr, src.window_transform(win))
+    im = ax[1].imshow(arr, cmap="winter", vmin=-0.4, vmax=0.6, extent=ext)
+    gpd.GeoSeries([geom]).boundary.plot(ax=ax[1], color="#d62728", lw=1.5)
+    ax[1].plot(st_y, st_x, marker="^", color="#ff7f0e", mec="k", ms=10, label="Weather station")
+    ax[1].legend(loc="lower right", fontsize=8)
+    ax[1].set_title(f"Field boundary on NDMI ({dates[k]})", fontsize=10)
+    ax[1].set_xlabel("EOV easting (m)"); ax[1].set_ylabel("EOV northing (m)")
+    ax[1].ticklabel_format(style="plain", useOffset=False); ax[1].tick_params(labelsize=7)
+    fig.colorbar(im, ax=ax[1], shrink=0.8, label="NDMI")
+    save(fig, "fig_study_area.pdf")
+
+    # ---------------------------------------------------------- field statistics
+    fmean = np.array([np.nanmean(s) for s in stack])
+    fq25 = np.array([np.nanpercentile(s, 25) for s in stack])
+    fq75 = np.array([np.nanpercentile(s, 75) for s in stack])
+    fstd = np.array([np.nanstd(s) for s in stack])
+    months = np.array([d.month for d in dates])
+    RESULTS["ndmi"] = {
+        "field_mean_min": round(float(fmean.min()), 3), "field_mean_max": round(float(fmean.max()), 3),
+        "field_mean_all": round(float(fmean.mean()), 3),
+        "within_field_std_median": round(float(np.median(fstd)), 3),
+        "monthly_median": {str(mn): round(float(np.median(fmean[months == mn])), 3) for mn in range(1, 13)},
+        "level_mean": {lv: round(float(fmean[np.array(levels) == lv].mean()), 3) for lv in set(levels)},
+    }
+    # lag-1 behavior of the field mean
+    dmean = np.diff(fmean)
+    RESULTS["ndmi"]["lag1_corr_field_mean"] = round(float(np.corrcoef(fmean[:-1], fmean[1:])[0, 1]), 3)
+    RESULTS["ndmi"]["abs_change_median"] = round(float(np.median(np.abs(dmean))), 3)
+
+    # Figure: field-mean time series with station soil moisture and air temperature
+    import pandas as pd
+    sdd = sd.copy()
+    sdd["date"] = pd.to_datetime(sdd[["year", "month", "day"]])
+    sdd = sdd.sort_values("date")
+    fig, ax = plt.subplots(2, 1, figsize=(10, 5.6), sharex=True,
+                           gridspec_kw={"height_ratios": [1.4, 1]})
+    dts = pd.to_datetime(dates)
+    lv = np.array(levels)
+    ax[0].fill_between(dts, fq25, fq75, color="#1f77b4", alpha=0.2, label="interquartile range")
+    ax[0].plot(dts, fmean, color="#1f77b4", lw=1)
+    ax[0].scatter(dts[lv == "L1C"], fmean[lv == "L1C"], s=14, marker="o", color="#1f77b4", label="Level-1C")
+    ax[0].scatter(dts[lv == "L2A"], fmean[lv == "L2A"], s=16, marker="^", color="#d62728", label="Level-2A")
+    ax[0].axhline(0.0, color="#8c510a", lw=0.8, ls="--")
+    ax[0].axhline(0.2, color="#1a9850", lw=0.8, ls="--")
+    ax[0].set_ylabel("Field NDMI")
+    ax[0].legend(loc="lower left", fontsize=8, ncol=3)
+    ax[0].grid(alpha=0.3)
+    ax[1].plot(sdd.date, sdd.soil_moisture, color="#2ca02c", lw=0.8)
+    ax[1].set_ylabel("Soil moisture (% vol.)", color="#2ca02c")
+    a2 = ax[1].twinx()
+    a2.plot(sdd.date, sdd.air_temperature, color="#ff7f0e", lw=0.6, alpha=0.8)
+    a2.set_ylabel("Air temperature (°C)", color="#ff7f0e")
+    ax[1].grid(alpha=0.3)
+    save(fig, "fig_timeseries.pdf")
+
+    # Figure: monthly distribution of field-mean NDMI + acquisitions per month by level
+    fig, ax = plt.subplots(1, 2, figsize=(10, 3.6), gridspec_kw={"width_ratios": [1.4, 1]})
+    ax[0].boxplot([fmean[months == mn] for mn in range(1, 13)], labels=[str(mn) for mn in range(1, 13)])
+    ax[0].axhline(0.0, color="#8c510a", lw=0.8, ls="--"); ax[0].axhline(0.2, color="#1a9850", lw=0.8, ls="--")
+    ax[0].set_xlabel("Month"); ax[0].set_ylabel("Field NDMI"); ax[0].grid(alpha=0.3)
+    yrs = sorted({d.year for d in dates})
+    c1 = [sum(1 for d, l in zip(dates, levels) if d.year == y and l == "L1C") for y in yrs]
+    c2 = [sum(1 for d, l in zip(dates, levels) if d.year == y and l == "L2A") for y in yrs]
+    ax[1].bar([str(y) for y in yrs], c1, color="#1f77b4", label="Level-1C")
+    ax[1].bar([str(y) for y in yrs], c2, bottom=c1, color="#d62728", label="Level-2A")
+    ax[1].set_ylabel("Scenes"); ax[1].legend(fontsize=8); ax[1].grid(alpha=0.3, axis="y")
+    save(fig, "fig_monthly.pdf")
+
+    # Figure: per-pixel temporal mean, standard deviation, and persistence error
+    tmean = np.nanmean(stack, axis=0)
+    tstd = np.nanstd(stack, axis=0)
+    pe = np.abs(stack[1:] - stack[:-1])
+    pmae = np.nanmean(pe, axis=0)
+    fieldpx = valid.mean(axis=0) > 0.5
+    for a in (tmean, tstd, pmae):
+        a[~fieldpx] = np.nan
+    RESULTS["spatial"] = {
+        "pixel_temporal_std_median": round(float(np.nanmedian(tstd)), 3),
+        "pixel_temporal_std_p95": round(float(np.nanpercentile(tstd, 95)), 3),
+        "pixel_persistence_mae_p5": round(float(np.nanpercentile(pmae, 5)), 3),
+        "pixel_persistence_mae_p95": round(float(np.nanpercentile(pmae, 95)), 3),
+        "corr_std_vs_persistence_mae": round(float(np.corrcoef(tstd[fieldpx], pmae[fieldpx])[0, 1]), 3),
+    }
+    fig, ax = plt.subplots(1, 3, figsize=(11, 4))
+    for a, img, t, cm in zip(ax, [tmean, tstd, pmae],
+                             ["Temporal mean NDMI", "Temporal std of NDMI", "Mean |NDMI change| (persistence error)"],
+                             ["winter", "magma", "magma"]):
+        im = a.imshow(img, cmap=cm)
+        a.set_title(t, fontsize=9); a.set_xticks([]); a.set_yticks([])
+        fig.colorbar(im, ax=a, shrink=0.75)
+    save(fig, "fig_spatial_stats.pdf")
+
+    # ---------------------------------------------------------- sequences and split
+    X, aux, y, w, _ = datasets.make_conditioned_sequences(items, daily, cfg.station_name,
+                                                          sequence_length=cfg.sequence_length)
+    S = cfg.sequence_length
+    N = len(X)
+    idx = np.arange(N)
+    tr, va = train_test_split(idx, test_size=0.2, random_state=42)
+    m = w.astype(bool)
+    yy = y[..., 0]
+    # NaN-aware inputs (raw stack) for the baselines
+    seq_raw = np.stack([stack[i:i + S] for i in range(N)])         # (N,S,H,W)
+    last = X[:, -1, ..., 0]                                         # persistence as in the paper (null -> 0)
+
+    def nanfill(a, fb):
+        return np.where(np.isnan(a), fb, a).astype("float32")
+
+    with np.errstate(all="ignore"):
+        mean3 = nanfill(np.nanmean(seq_raw, axis=1), last)
+        prev = nanfill(seq_raw[:, -2], last)
+        linex = np.clip(2 * last - prev, -1, 1)
+        clim = nanfill(np.nanmean(stack[[i + S for i in tr]], axis=0), 0.0)
+        climimg = np.broadcast_to(clim, last.shape)
+        doy_t = np.array([date_of(items[i + S]).timetuple().tm_yday for i in range(N)])
+        seas = np.empty_like(last)
+        for k in range(N):
+            dd = np.abs(doy_t[tr] - doy_t[k]); dd = np.minimum(dd, 365 - dd)
+            sel = [i + S for i, ok in zip(tr, dd <= 30) if ok and i != k]
+            seas[k] = nanfill(np.nanmean(stack[sel], axis=0), clim) if sel else clim
+        fmlast = np.array([np.nanmean(seq_raw[k, -1]) for k in range(N)])
+        flat = np.where(m, fmlast[:, None, None], 0.0).astype("float32")
+
+    base = {"Persistence (last image)": last, "Mean of the last three images": mean3,
+            "Linear extrapolation": linex, "Field-mean persistence": flat,
+            "Training climatology": climimg, "Seasonal climatology (±30 days)": seas}
+    RESULTS["baselines_val"] = {k: metrics(yy[va], v[va], m[va]) for k, v in base.items()}
+    RESULTS["baselines_all"] = {k: metrics(yy, v, m) for k, v in base.items()
+                                if not k.startswith(("Training", "Seasonal"))}
+
+    # chronological split: last 20% of the sequences as validation
+    cut = int(round(0.8 * N))
+    trc, vac = idx[:cut], idx[cut:]
+    climc = nanfill(np.nanmean(stack[[i + S for i in trc]], axis=0), 0.0)
+    RESULTS["chronological"] = {
+        "n_val": int(len(vac)), "val_first": str(date_of(items[vac[0] + S])),
+        "Persistence (last image)": metrics(yy[vac], last[vac], m[vac]),
+        "Training climatology": metrics(yy[vac], np.broadcast_to(climc, last.shape)[vac], m[vac]),
+    }
+    # overlap between random train and validation sets
+    tgt_val = {i + S for i in va}
+    inputs_train = {i + j for i in tr for j in range(S)}
+    RESULTS["split_overlap"] = {
+        "val_targets_seen_as_train_inputs": int(len(tgt_val & inputs_train)), "n_val": int(len(va))}
+
+    # ---------------------------------------------------------- masking ablation
+    full = np.ones_like(m)
+    abl = {}
+    for name, pred in [("Persistence (last image)", last), ("Training climatology", climimg)]:
+        r = {"masked": metrics(yy[va], pred[va], m[va])}
+        for fill in (0.0, 1.0):
+            yt = np.where(m[va], yy[va], fill)
+            pp_ = np.where(m[va], pred[va], fill)
+            r[f"fill_{fill:g}"] = metrics(yt, pp_, full[va])
+        abl[name] = r
+    RESULTS["masking_ablation"] = abl
+
+    # ---------------------------------------------------------- error vs gap, season, level
+    pmae_s = per_sample_mae(yy, last, m)
+    gap_t = np.array([(date_of(items[i + S]) - date_of(items[i + S - 1])).days for i in range(N)])
+    mon_t = np.array([items[i + S]["month"] for i in range(N)])
+    lvl_change = np.array([levels[i + S] != levels[i + S - 1] for i in range(N)])
+    from scipy.stats import spearmanr, mannwhitneyu
+    rho, pval = spearmanr(gap_t, pmae_s)
+    seas_lbl = np.array([season(mn) for mn in mon_t])
+    RESULTS["persistence_error"] = {
+        "spearman_gap": round(float(rho), 3), "spearman_p": float(f"{pval:.2g}"),
+        "mae_gap_le_5": round(float(pmae_s[gap_t <= 5].mean()), 4), "n_gap_le_5": int((gap_t <= 5).sum()),
+        "mae_gap_6_15": round(float(pmae_s[(gap_t > 5) & (gap_t <= 15)].mean()), 4),
+        "n_gap_6_15": int(((gap_t > 5) & (gap_t <= 15)).sum()),
+        "mae_gap_gt_15": round(float(pmae_s[gap_t > 15].mean()), 4), "n_gap_gt_15": int((gap_t > 15).sum()),
+        "by_season": {s: {"mae": round(float(pmae_s[seas_lbl == s].mean()), 4), "n": int((seas_lbl == s).sum())}
+                      for s in ["DJF", "MAM", "JJA", "SON"]},
+        "same_level": {"mae": round(float(pmae_s[~lvl_change].mean()), 4), "n": int((~lvl_change).sum())},
+        "level_change": {"mae": round(float(pmae_s[lvl_change].mean()), 4), "n": int(lvl_change.sum())},
+        "level_change_mannwhitney_p": float(f"{mannwhitneyu(pmae_s[lvl_change], pmae_s[~lvl_change]).pvalue:.2g}"),
+    }
+    fig, ax = plt.subplots(1, 3, figsize=(12, 3.6))
+    ax[0].scatter(gap_t, pmae_s, s=12, alpha=0.7, edgecolor="k", linewidth=0.3)
+    ax[0].set_xlabel("Days between last input and target"); ax[0].set_ylabel("Persistence MAE")
+    ax[0].set_title(f"Spearman ρ = {rho:.2f}", fontsize=9); ax[0].grid(alpha=0.3)
+    order = ["DJF", "MAM", "JJA", "SON"]
+    ax[1].boxplot([pmae_s[seas_lbl == s] for s in order], labels=order)
+    ax[1].set_ylabel("Persistence MAE"); ax[1].set_xlabel("Season of target"); ax[1].grid(alpha=0.3)
+    ax[2].boxplot([pmae_s[~lvl_change], pmae_s[lvl_change]], labels=["same level", "level change"])
+    ax[2].set_ylabel("Persistence MAE"); ax[2].set_xlabel("Processing level of input and target"); ax[2].grid(alpha=0.3)
+    save(fig, "fig_persistence_error.pdf")
+
+    # ---------------------------------------------------------- water-stress analyses
+    th = C.WATER_STRESS_THRESHOLDS
+    fr = np.array([[np.mean(np.digitize(s[~np.isnan(s)], th) == k) for k in range(3)] for s in stack])
+    RESULTS["stress"] = {
+        "mean_fraction": {lbl: round(float(fr[:, k].mean()), 3) for k, lbl in enumerate(C.WATER_STRESS_LABELS)},
+        "scenes_majority_drought": int((fr[:, 0] > 0.5).sum()),
+        "scenes_majority_healthy": int((fr[:, 2] > 0.5).sum()),
+        "summer_drought_fraction_by_year": {
+            str(yv): round(float(fr[[i for i, d in enumerate(dates) if d.year == yv and d.month in (6, 7, 8)], 0].mean()), 3)
+            for yv in yrs},
+    }
+    fig, ax = plt.subplots(figsize=(10, 3.2))
+    ax.stackplot(dts, fr[:, 0], fr[:, 1], fr[:, 2], colors=C.WATER_STRESS_COLORS, labels=C.WATER_STRESS_LABELS, alpha=0.9)
+    ax.set_ylabel("Fraction of field"); ax.set_ylim(0, 1); ax.legend(loc="lower left", fontsize=8, ncol=3)
+    ax.margins(x=0)
+    save(fig, "fig_stress_fractions.pdf")
+
+    # agreement of the stress maps of each baseline with the observed map (validation)
+    agree = {}
+    for name, pred in base.items():
+        a = np.digitize(yy[va][m[va]], th); b = np.digitize(pred[va][m[va]], th)
+        po, kp, _ = kappa(a, b)
+        frac_err = np.mean([np.abs(np.mean(np.digitize(pred[k][m[k]], th) == 0) - np.mean(np.digitize(yy[k][m[k]], th) == 0)) for k in va])
+        agree[name] = {"overall_accuracy": round(po, 3), "kappa": round(kp, 3),
+                       "drought_fraction_abs_error": round(float(frac_err), 3)}
+    RESULTS["stress_agreement_val"] = agree
+
+    # threshold sensitivity of the persistence stress maps (all sequences)
+    sens = {}
+    for t1, t2 in [(-0.1, 0.1), (0.0, 0.2), (0.1, 0.3)]:
+        a = np.digitize(yy[m], (t1, t2)); b = np.digitize(last[m], (t1, t2))
+        po, kp, _ = kappa(a, b)
+        sens[f"{t1:g},{t2:g}"] = {"overall_accuracy": round(po, 3), "kappa": round(kp, 3),
+                                   "observed_drought_fraction": round(float(np.mean(a == 0)), 3)}
+    RESULTS["threshold_sensitivity"] = sens
+
+    with open(os.path.join(FIGDIR, "extended_results.json"), "w", encoding="utf-8") as fh:
+        json.dump(RESULTS, fh, indent=2, ensure_ascii=False)
+    print(json.dumps(RESULTS, indent=2, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()

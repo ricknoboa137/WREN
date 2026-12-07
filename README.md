@@ -42,6 +42,7 @@ wren/                     # the package
 scripts/preprocess.py     # CLI: cache the cropped NDMI stack to .npz
 notebooks/WREN_pipeline.ipynb   # clean end-to-end driver
 tools/make_figures.py     # draws the figures of the paper (manuscript: repo WREN-Journal)
+tools/extended_analysis.py  # data analyses and reference forecasts of the paper (no training)
 config.example.yaml       # copy to config.yaml and set your paths
 ```
 
