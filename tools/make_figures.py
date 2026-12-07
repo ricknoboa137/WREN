@@ -121,9 +121,12 @@ def fig_forecast_bar():
     # Measured validation values (see manuscript Table 1).
     models_ = ["Persistence", "U-Net–LSTM", "Transformer"]
     mae = [0.0718, 0.0713, 0.1057]
+    psnr = [30.06, 29.72, 25.64]
     ssim = [0.8174, 0.8062, 0.7126]
-    fig, ax = plt.subplots(1, 2, figsize=(8, 3.6))
-    for a, vals, ttl in zip(ax, [mae, ssim], ["Masked MAE (↓)", "Masked SSIM (↑)"]):
+    fig, ax = plt.subplots(1, 3, figsize=(11, 3.6))
+    for a, vals, ttl, better in zip(ax, [mae, psnr, ssim],
+                                    ["Masked MAE (↓)", "Masked PSNR (↑)", "Masked SSIM (↑)"],
+                                    ["lower", "higher", "higher"]):
         bars = a.bar(models_, vals, color=["#7f7f7f", "#1f77b4", "#d62728"])
         a.set_title(ttl); a.tick_params(axis="x", rotation=20)
         for b, v in zip(bars, vals):
@@ -235,9 +238,8 @@ def train_figures(cfg, items, daily):
         fh.write(f"VIT MAE={vm[0]:.4f} PSNR={vm[1]:.2f} SSIM={vm[2]:.4f} params={vit.count_params()}\n")
     print("metrics:", open(os.path.join(FIGDIR, "metrics.txt")).read())
 
-    shown = ["loss", "masked_mae", "masked_ssim"]
-    save(plotting.plot_history(uh, metrics=shown, title="U-Net–LSTM"), "fig_history_unet.pdf")
-    save(plotting.plot_history(vh, metrics=shown, title="Image transformer"), "fig_history_vit.pdf")
+    save(plotting.plot_history(uh, title="U-Net–LSTM"), "fig_history_unet.pdf")
+    save(plotting.plot_history(vh, title="Image transformer"), "fig_history_vit.pdf")
 
     n = min(3, len(va))
     fig, ax = plt.subplots(n, 3, figsize=(9, 3 * n)); ax = np.atleast_2d(ax)
