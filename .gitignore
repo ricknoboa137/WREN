@@ -73,3 +73,9 @@ paper/figures/metrics.txt
 # --- Final overrides: ensure the shipped dataset is tracked ---
 !data/ndmi/ndmi_266.npz
 !data/weather/csolnok_weather_daily.csv
+
+# --- Final overrides: ship the walk-forward CV results ---
+!results/
+!results/**/
+!results/**/*.json
+!results/**/*.csv

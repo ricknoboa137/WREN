@@ -118,19 +118,34 @@ def fig_soil_scatter(items, daily, cfg, cols):
 
 
 def fig_forecast_bar():
-    # Measured validation values (see manuscript Table 1).
-    models_ = ["Persistence", "U-Net–LSTM", "Transformer"]
-    mae = [0.0718, 0.0713, 0.1057]
-    psnr = [30.06, 29.72, 25.64]
-    ssim = [0.8174, 0.8062, 0.7126]
-    fig, ax = plt.subplots(1, 3, figsize=(11, 3.6))
-    for a, vals, ttl, better in zip(ax, [mae, psnr, ssim],
-                                    ["Masked MAE (↓)", "Masked PSNR (↑)", "Masked SSIM (↑)"],
-                                    ["lower", "higher", "higher"]):
-        bars = a.bar(models_, vals, color=["#7f7f7f", "#1f77b4", "#d62728"])
-        a.set_title(ttl); a.tick_params(axis="x", rotation=20)
-        for b, v in zip(bars, vals):
-            a.text(b.get_x() + b.get_width() / 2, v, f"{v:.3f}", ha="center", va="bottom", fontsize=8)
+    """Walk-forward CV results (mean +/- std over folds), read from the CV run."""
+    import csv
+    cv_csv = os.path.join(REPO, "artifacts", "models", "cv", "cv_summary.csv")
+    order = ["persistence", "unet_lstm_v2", "convlstm", "image_transformer", "climatology"]
+    labels = {"persistence": "Persistence", "unet_lstm_v2": "U-Net–LSTM",
+              "convlstm": "ConvLSTM", "image_transformer": "Transformer",
+              "climatology": "Climatology"}
+    rows = {r["model"]: r for r in csv.DictReader(open(cv_csv))}
+    names = [labels[m] for m in order]
+    mae = [float(rows[m]["MAE_mean"]) for m in order]
+    mae_e = [float(rows[m]["MAE_std"]) for m in order]
+    psnr = [float(rows[m]["PSNR_mean"]) for m in order]
+    psnr_e = [float(rows[m]["PSNR_std"]) for m in order]
+    ssim = [float(rows[m]["SSIM_mean"]) for m in order]
+    ssim_e = [float(rows[m]["SSIM_std"]) for m in order]
+    cols = ["#7f7f7f", "#1f77b4", "#2ca02c", "#d62728", "#9467bd"]
+    fig, ax = plt.subplots(1, 3, figsize=(12, 3.8))
+    for a, vals, errs, ttl, fmt in zip(
+            ax, [mae, psnr, ssim], [mae_e, psnr_e, ssim_e],
+            ["Masked MAE (↓)", "Masked PSNR, dB (↑)", "Masked SSIM (↑)"],
+            ["{:.3f}", "{:.1f}", "{:.3f}"]):
+        bars = a.bar(names, vals, yerr=errs, capsize=3, color=cols,
+                     error_kw=dict(ecolor="#333", lw=1))
+        a.set_title(ttl); a.tick_params(axis="x", rotation=25)
+        for b, v, e in zip(bars, vals, errs):
+            a.text(b.get_x() + b.get_width() / 2, v + e, fmt.format(v),
+                   ha="center", va="bottom", fontsize=7.5)
+    fig.suptitle("Walk-forward cross-validation (mean ± std over 4 folds, 2021–2026)", fontsize=10)
     save(fig, "fig_forecast_bar.pdf")
 
 
@@ -153,8 +168,8 @@ def fig_arch_unet():
     enc = "#cfe8ff"; bott = "#ffe6b3"; dec = "#d6f5d6"; io = "#eeeeee"
     y, h = 1.9, 1.2
     boxes = [((0.2, y), 1.8, "NDMI\nsequence\n(S×H×W×1)", io),
-             ((2.2, y), 1.9, "TD-Conv encoder\n(64→128, pool)", enc),
-             ((4.4, y), 1.6, "LSTM\n(temporal)", bott),
+             ((2.2, y), 1.9, "TD-Conv encoder\n(48→96, pool)\n+1×1 reduce", enc),
+             ((4.4, y), 1.6, "LSTM\n(96 units)", bott),
              ((6.3, y), 1.8, "Dense →\nreshape", bott),
              ((8.4, y), 1.9, "UpConv decoder\n(+ skips)", dec),
              ((10.6, y), 1.5, "Conv 1×1\n→ NDMI", io)]
@@ -178,10 +193,10 @@ def fig_arch_transformer():
     io = "#eeeeee"; emb = "#cfe8ff"; attn = "#ffd9d9"; dec = "#d6f5d6"
     y, h = 1.9, 1.2
     _box(ax, (0.2, y), 1.5, h, "NDMI\nsequence\n(S×H×W×1)", io)
-    _box(ax, (2.1, y), 1.6, h, "Patchify\n16×16 →\ntokens", emb)
+    _box(ax, (2.1, y), 1.6, h, "Patchify\n16×16 →\n96-d tokens", emb)
     _box(ax, (4.1, y), 1.6, h, "+ positional\nembedding", emb)
     _box(ax, (4.1, 0.35), 1.6, 0.85, "aux token\n(weather+DOY)", io)
-    _box(ax, (6.1, y), 1.7, h, "N × Transformer\n(MHA + FFN)", attn)
+    _box(ax, (6.1, y), 1.7, h, "4 × Transformer\n(4 heads, FFN 192)", attn)
     _box(ax, (8.2, y), 1.5, h, "temporal\nmean →\nlinear", dec)
     _box(ax, (10.0, y), 1.6, h, "un-patchify\n→ NDMI\n(H×W×1)", io)
     for x in [1.7, 3.7, 5.7, 7.8, 9.7]:

@@ -1,0 +1,239 @@
+{
+  "n_scenes": 266,
+  "folds": 4,
+  "seq": 3,
+  "aux_names": [
+    "air_temperature",
+    "relative_humidity",
+    "soil_moisture",
+    "soil_temperature",
+    "doy_sin",
+    "doy_cos"
+  ],
+  "per_fold": [
+    {
+      "fold": 0,
+      "train": "2021-02-01..2023-06-26",
+      "val": "2023-07-03..2024-01-29",
+      "test": "2024-02-13..2024-11-09",
+      "sizes": {
+        "train": 106,
+        "val": 21,
+        "test": 30
+      },
+      "metrics": {
+        "persistence": {
+          "mae": 0.0587,
+          "psnr": 32.43,
+          "ssim": 0.8753
+        },
+        "climatology": {
+          "mae": 0.2005,
+          "psnr": 20.48,
+          "ssim": 0.4676
+        },
+        "unet_lstm_v2": {
+          "mae": 0.0652,
+          "psnr": 30.75,
+          "ssim": 0.8624
+        },
+        "convlstm": {
+          "mae": 0.1363,
+          "psnr": 23.74,
+          "ssim": 0.6849
+        },
+        "image_transformer": {
+          "mae": 0.1117,
+          "psnr": 25.09,
+          "ssim": 0.7342
+        }
+      }
+    },
+    {
+      "fold": 1,
+      "train": "2021-02-01..2024-05-11",
+      "val": "2024-05-13..2024-11-09",
+      "test": "2024-12-27..2025-08-14",
+      "sizes": {
+        "train": 139,
+        "val": 21,
+        "test": 30
+      },
+      "metrics": {
+        "persistence": {
+          "mae": 0.0367,
+          "psnr": 35.65,
+          "ssim": 0.94
+        },
+        "climatology": {
+          "mae": 0.15,
+          "psnr": 22.82,
+          "ssim": 0.6208
+        },
+        "unet_lstm_v2": {
+          "mae": 0.0555,
+          "psnr": 30.67,
+          "ssim": 0.8991
+        },
+        "convlstm": {
+          "mae": 0.1193,
+          "psnr": 24.69,
+          "ssim": 0.7454
+        },
+        "image_transformer": {
+          "mae": 0.08,
+          "psnr": 26.6,
+          "ssim": 0.7543
+        }
+      }
+    },
+    {
+      "fold": 2,
+      "train": "2021-02-01..2025-04-11",
+      "val": "2025-04-16..2025-08-14",
+      "test": "2025-08-16..2026-06-19",
+      "sizes": {
+        "train": 172,
+        "val": 21,
+        "test": 30
+      },
+      "metrics": {
+        "persistence": {
+          "mae": 0.0547,
+          "psnr": 33.33,
+          "ssim": 0.9033
+        },
+        "climatology": {
+          "mae": 0.1744,
+          "psnr": 22.72,
+          "ssim": 0.6277
+        },
+        "unet_lstm_v2": {
+          "mae": 0.0705,
+          "psnr": 29.56,
+          "ssim": 0.8785
+        },
+        "convlstm": {
+          "mae": 0.0624,
+          "psnr": 29.86,
+          "ssim": 0.8878
+        },
+        "image_transformer": {
+          "mae": 0.1171,
+          "psnr": 24.38,
+          "ssim": 0.7409
+        }
+      }
+    },
+    {
+      "fold": 3,
+      "train": "2021-02-01..2025-10-20",
+      "val": "2025-11-01..2026-06-19",
+      "test": "2026-06-25..2026-11-24",
+      "sizes": {
+        "train": 205,
+        "val": 21,
+        "test": 31
+      },
+      "metrics": {
+        "persistence": {
+          "mae": 0.0223,
+          "psnr": 39.52,
+          "ssim": 0.9505
+        },
+        "climatology": {
+          "mae": 0.153,
+          "psnr": 22.25,
+          "ssim": 0.3299
+        },
+        "unet_lstm_v2": {
+          "mae": 0.0304,
+          "psnr": 35.25,
+          "ssim": 0.9066
+        },
+        "convlstm": {
+          "mae": 0.0995,
+          "psnr": 26.92,
+          "ssim": 0.5991
+        },
+        "image_transformer": {
+          "mae": 0.0727,
+          "psnr": 27.42,
+          "ssim": 0.7084
+        }
+      }
+    }
+  ],
+  "summary": {
+    "persistence": {
+      "mae": {
+        "mean": 0.0431,
+        "std": 0.0146
+      },
+      "psnr": {
+        "mean": 35.2325,
+        "std": 2.74
+      },
+      "ssim": {
+        "mean": 0.9173,
+        "std": 0.0299
+      }
+    },
+    "climatology": {
+      "mae": {
+        "mean": 0.1695,
+        "std": 0.0202
+      },
+      "psnr": {
+        "mean": 22.0675,
+        "std": 0.9415
+      },
+      "ssim": {
+        "mean": 0.5115,
+        "std": 0.1228
+      }
+    },
+    "unet_lstm_v2": {
+      "mae": {
+        "mean": 0.0554,
+        "std": 0.0154
+      },
+      "psnr": {
+        "mean": 31.5575,
+        "std": 2.1831
+      },
+      "ssim": {
+        "mean": 0.8867,
+        "std": 0.0174
+      }
+    },
+    "convlstm": {
+      "mae": {
+        "mean": 0.1044,
+        "std": 0.0275
+      },
+      "psnr": {
+        "mean": 26.3025,
+        "std": 2.356
+      },
+      "ssim": {
+        "mean": 0.7293,
+        "std": 0.1052
+      }
+    },
+    "image_transformer": {
+      "mae": {
+        "mean": 0.0954,
+        "std": 0.0193
+      },
+      "psnr": {
+        "mean": 25.8725,
+        "std": 1.2004
+      },
+      "ssim": {
+        "mean": 0.7345,
+        "std": 0.0167
+      }
+    }
+  }
+}
