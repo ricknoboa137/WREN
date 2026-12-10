@@ -93,6 +93,95 @@ def compile_unet_lstm(model: Model) -> Model:
     return model
 
 
+# --- Tuned U-Net-LSTM (v2): channel-reduced temporal bottleneck ---------------
+def build_unet_lstm_v2(input_shape: Tuple[int, int, int, int],
+                       num_output_channels: int = 1, aux_dim: int = 0,
+                       base_filters: int = 48, reduce_channels: int = 24,
+                       lstm_units: int = 96, bottleneck_channels: int = 48,
+                       dropout: float = 0.1) -> Model:
+    """Resized U-Net-LSTM that is an order of magnitude smaller than v1.
+
+    The original :func:`build_unet_lstm` runs the LSTM over the *flattened*
+    encoder feature map (``hp*wp*cp`` ~ 1.1e5 features), which alone costs
+    ~59M parameters and overfits a few-hundred-image dataset. Here a 1x1 conv
+    first reduces the encoder channels to ``reduce_channels`` before flattening,
+    so the LSTM sees a far smaller vector. Same U-Net skip structure and output,
+    plus dropout for regularisation. ``input_shape`` = ``(seq, H, W, C_in)``;
+    with ``aux_dim > 0`` it takes a second weather/season input.
+    """
+    inputs = Input(shape=input_shape)
+    conv1 = TimeDistributed(Conv2D(base_filters, 3, activation="relu", padding="same"))(inputs)
+    pool1 = TimeDistributed(MaxPooling2D((2, 2)))(conv1)
+    conv2 = TimeDistributed(Conv2D(base_filters * 2, 3, activation="relu", padding="same"))(pool1)
+    pool2 = TimeDistributed(MaxPooling2D((2, 2)))(conv2)
+
+    # Reduce channels *before* flattening for the LSTM (the key size fix).
+    red = TimeDistributed(Conv2D(reduce_channels, 1, activation="relu", padding="same"))(pool2)
+    _, seq, hp, wp, cp = red.shape
+    lstm_in = Reshape((seq, hp * wp * cp))(red)
+    lstm_out = LSTM(lstm_units, return_sequences=False, dropout=dropout)(lstm_in)
+
+    aux_inputs = None
+    if aux_dim > 0:
+        aux_inputs = Input(shape=(aux_dim,), name="aux")
+        lstm_out = Concatenate()([lstm_out, aux_inputs])
+
+    th, tw = input_shape[1] // 4, input_shape[2] // 4
+    dense = Dense(th * tw * bottleneck_channels, activation="relu")(lstm_out)
+    if dropout:
+        dense = layers.Dropout(dropout)(dense)
+    bottleneck = Reshape((th, tw, bottleneck_channels))(dense)
+
+    conv2_skip = Lambda(lambda x: x[:, -1])(conv2)
+    conv1_skip = Lambda(lambda x: x[:, -1])(conv1)
+    up1 = UpSampling2D((2, 2))(bottleneck)
+    conv3 = Conv2D(base_filters, 3, activation="relu", padding="same")(Concatenate()([up1, conv2_skip]))
+    up2 = UpSampling2D((2, 2))(conv3)
+    conv4 = Conv2D(base_filters // 2, 3, activation="relu", padding="same")(Concatenate()([up2, conv1_skip]))
+    outputs = Conv2D(num_output_channels, 1, activation="linear")(conv4)
+
+    model_inputs = [inputs, aux_inputs] if aux_dim > 0 else inputs
+    return Model(model_inputs, outputs, name="unet_lstm_v2")
+
+
+# --- ConvLSTM forecaster (new) ------------------------------------------------
+def build_convlstm(input_shape: Tuple[int, int, int, int],
+                   num_output_channels: int = 1, aux_dim: int = 0,
+                   filters=(32, 48), dropout: float = 0.1) -> Model:
+    """ConvLSTM2D encoder that forecasts the next NDMI image.
+
+    Unlike the U-Net-LSTM (which flattens space before an LSTM), ConvLSTM keeps
+    the 2-D structure inside the recurrence, so spatial locality is preserved
+    through time with far fewer parameters. A stack of ``ConvLSTM2D`` layers
+    encodes the sequence; the last hidden state is decoded by two conv layers to
+    the forecast image. ``aux`` (weather/season) is broadcast over the spatial
+    grid and concatenated before decoding. ``input_shape`` = ``(seq, H, W, C)``.
+    """
+    seq, H, W, _ = input_shape
+    inputs = Input(shape=input_shape)
+    x = inputs
+    for i, f in enumerate(filters):
+        last = (i == len(filters) - 1)
+        x = layers.ConvLSTM2D(f, 3, padding="same", return_sequences=not last,
+                              dropout=dropout, recurrent_dropout=0.0)(x)
+        x = layers.BatchNormalization()(x)
+
+    aux_inputs = None
+    if aux_dim > 0:
+        aux_inputs = Input(shape=(aux_dim,), name="aux")
+        a = Dense(filters[-1], activation="relu")(aux_inputs)
+        a = Reshape((1, 1, filters[-1]))(a)
+        a = Lambda(lambda t: tf.tile(t[0], [1, tf.shape(t[1])[1], tf.shape(t[1])[2], 1]))([a, x])
+        x = Concatenate()([x, a])
+
+    x = Conv2D(filters[-1], 3, activation="relu", padding="same")(x)
+    x = Conv2D(filters[0], 3, activation="relu", padding="same")(x)
+    outputs = Conv2D(num_output_channels, 1, activation="linear")(x)
+
+    model_inputs = [inputs, aux_inputs] if aux_dim > 0 else inputs
+    return Model(model_inputs, outputs, name="convlstm")
+
+
 # --- Spatiotemporal image transformer (forecasts the next NDMI image) --------
 def build_image_transformer(input_shape: Tuple[int, int, int, int],
                             num_output_channels: int = 1, aux_dim: int = 0,
