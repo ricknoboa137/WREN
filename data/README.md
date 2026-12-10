@@ -1,0 +1,73 @@
+# WREN data
+
+Everything needed to reproduce the results ships here. The heavy raw inputs (the
+81 GB of full Sentinel-2 GeoTIFFs) are **not** committed — instead we provide the
+small processed artifacts the models actually consume, plus the scripts that
+regenerate the raw data from the open sources.
+
+```
+data/
+  ndmi/ndmi_266.npz              # 266 field-cropped NDMI scenes (model input)
+  weather/csolnok_weather_daily.csv   # daily station record for the field
+  field/Hatar_73_tomb.{shp,shx,dbf}   # field boundary polygon (EOV)
+```
+
+All of these are referenced by default in `wren/config.py`, so a fresh checkout
+runs out of the box (no `config.yaml` needed).
+
+## `ndmi/ndmi_266.npz`
+
+The cropped-to-field NDMI stack, i.e. the exact input to the forecasters, cached
+by `scripts/preprocess.py`. Arrays:
+
+- `ndmi` — `(266, 128, 112)` float32. NDMI = (B08 − B11)/(B08 + B11) on Sentinel-2
+  L2A BOA reflectance; pixels outside the field polygon are `NaN` (the explicit
+  null that the project is built around). Range elsewhere is [−1, 1].
+- `valid_mask` — `(266, 128, 112)` bool. True for in-field pixels.
+- `dates` — `(266, 3)` int `(year, month, day)`, chronological.
+
+Scenes span **2021-02-01 → 2026-11-24**, scene cloud cover < 20 % with the field
+itself ≥ 80 % clear (Scene Classification Layer). Grid: Hungarian EOV
+(EPSG:23700), 10 m. Source: Sentinel-2 L2A via Microsoft Planetary Computer.
+Regenerate / extend with:
+
+```bash
+python scripts/download_ndmi.py --start 2021-01-01 --end 2026-12-31   # -> GeoTIFFs
+python scripts/preprocess.py --out data/ndmi/ndmi_266.npz             # -> this .npz
+```
+
+## `weather/csolnok_weather_daily.csv`
+
+Daily station record for the Csolnok drought-monitoring station (the one over the
+field), pivoted wide, one row per day. Columns:
+
+`station_id, station_name, timestamp, year, month, day, station_eovx,
+station_eovy, air_temperature, relative_humidity, soil_temperature, soil_moisture`
+
+- `air_temperature` (°C), `relative_humidity` (%), `soil_temperature` (°C, 10 cm),
+  `soil_moisture` (V/V %, 10 cm). Each value is the mean of that day's 24 hourly
+  readings. Coverage **2020-10-02 → 2026-12-09**.
+- Source: Hungarian drought-monitoring network
+  (`https://aszalymonitoring.vizugy.hu`, free, no account). The historical export
+  contains a few duplicate daily rows; `wren.weather.daily_means` collapses them
+  by group-mean, so they do not affect training.
+
+Regenerate / extend with:
+
+```bash
+python scripts/download_weather.py --station Csolnok --todate 2026-12-31 \
+    --csv data/weather/csolnok_weather_daily.csv
+```
+
+## `field/Hatar_73_tomb.*`
+
+The 53 ha field boundary near Csolnok, Hungary, as an ESRI shapefile in EOV
+(EPSG:23700). The `.prj` is absent by design; the code assigns the CRS
+(`wren.preprocessing.load_field`).
+
+## Licensing / provenance
+
+Sentinel-2 imagery is Copernicus open data. The weather data are published freely
+by the Hungarian drought-monitoring service. The field polygon is provided by the
+authors for this study. Please cite the WREN paper (see the top-level `README.md`)
+if you use these data.

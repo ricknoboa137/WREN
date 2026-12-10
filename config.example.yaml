@@ -1,13 +1,17 @@
-# Copy this file to `config.yaml` and edit the paths to match your machine.
-# `config.yaml` is git-ignored so machine-specific paths never get committed.
+# The defaults in wren/config.py already point at the dataset shipped under
+# data/, so the repo runs with NO config.yaml. Copy this file to `config.yaml`
+# only to override paths (e.g. to use your own raw GeoTIFFs). `config.yaml` is
+# git-ignored so machine-specific paths never get committed.
 
 paths:
-  # Folder of Sentinel-2 NDMI GeoTIFFs (one per acquisition date).
-  ndmi_folder: "C:/Users/User/Documents/Projects/LandCoverNDMI/NDMI_CSOLNOK"
+  # Cached, field-cropped NDMI stack -- the model input (see data/README.md).
+  ndmi_cache: "data/ndmi/ndmi_266.npz"
   # Field-of-interest boundary shapefile (EOV / EPSG:23700).
-  shapefile: "C:/Users/User/Documents/Projects/LandCoverNDMI/ThematicMaps/Hatar_73_tomb.shp"
-  # Pivoted weather/soil sensor CSV.
-  weather_csv: "C:/Users/User/Documents/Projects/SoilSensor/pivoted_all_data.csv"
+  shapefile: "data/field/Hatar_73_tomb.shp"
+  # Daily weather/soil CSV for the station.
+  weather_csv: "data/weather/csolnok_weather_daily.csv"
+  # Raw Sentinel-2 GeoTIFF folder -- external, only for preprocess/download.
+  ndmi_folder: "C:/Users/User/Documents/Projects/LandCoverNDMI/NDMI_CSOLNOK"
   # Output locations (created automatically; git-ignored).
   cache_dir: "artifacts/cache"
   model_dir: "artifacts/models"

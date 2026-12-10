@@ -1,4 +1,7 @@
-# --- Data (lives outside the repo; referenced via config.yaml) ---
+# --- Data ---
+# Heavy raw inputs stay out of git (full GeoTIFFs are ~81 GB); the small
+# processed subset under data/ IS tracked (see data/README.md) and is
+# re-included by the negations below.
 *.tif
 *.tiff
 *.shp
@@ -7,9 +10,18 @@
 *.prj
 *.cpg
 *.csv
-data/
 NDMI_*/
 ThematicMaps/
+
+# Keep the reproducible dataset that ships with the repo.
+!data/
+!data/**/
+!data/ndmi/ndmi_266.npz
+!data/weather/*.csv
+!data/field/Hatar_73_tomb.shp
+!data/field/Hatar_73_tomb.shx
+!data/field/Hatar_73_tomb.dbf
+!data/**/README.md
 
 # --- Local machine config (copy config.example.yaml) ---
 config.yaml
@@ -57,3 +69,7 @@ Thumbs.db
 
 # figure-generation provenance
 paper/figures/metrics.txt
+
+# --- Final overrides: ensure the shipped dataset is tracked ---
+!data/ndmi/ndmi_266.npz
+!data/weather/csolnok_weather_daily.csv

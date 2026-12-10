@@ -88,17 +88,49 @@ The models:
 ```bash
 conda activate tf210            # or any env with the requirements below
 pip install -r requirements.txt
-cp config.example.yaml config.yaml   # then edit the paths in config.yaml
 ```
 
-The input data (NDMI GeoTIFFs, the field shapefile, the sensor CSV) lives
-**outside** the repo and is git-ignored; point `config.yaml` at it.
+No configuration is needed: the reproducible dataset ships in [`data/`](data/)
+and `wren/config.py` points at it by default. Copy `config.example.yaml` to
+`config.yaml` only if you want to override paths (e.g. to use your own raw
+GeoTIFFs). See [`data/README.md`](data/README.md) for what is included and how to
+regenerate the raw inputs.
+
+## Data
+
+| File | What | Size |
+|------|------|------|
+| `data/ndmi/ndmi_266.npz` | 266 field-cropped NDMI scenes (2021–2026), the model input | 5 MB |
+| `data/weather/csolnok_weather_daily.csv` | daily station record (air/soil temp, humidity, soil moisture) | 0.4 MB |
+| `data/field/Hatar_73_tomb.*` | field boundary polygon (EOV / EPSG:23700) | <2 KB |
+
+The 81 GB of raw Sentinel-2 GeoTIFFs are **not** committed; regenerate them with
+`scripts/download_ndmi.py` + `scripts/preprocess.py` (see **Refreshing the data**).
+
+## Reproduce the results
+
+Everything below runs from the shipped `data/` (no raw rasters needed):
+
+```bash
+# Walk-forward cross-validation of all forecasters on the full 2021–2026 record
+#   -> artifacts/models/cv/cv_results.json + cv_summary.csv
+python scripts/train_cv.py --folds 4 --epochs 120 --patience 12
+
+# Figures + data analyses for the paper (regenerates into the WREN-Journal repo)
+python tools/extended_analysis.py
+python tools/make_figures.py
+```
+
+`scripts/train_cv.py` evaluates persistence and climatology baselines against the
+resized U-Net–LSTM, the ConvLSTM and the spatiotemporal transformer, with full
+weather + season conditioning, reporting masked MAE/PSNR/SSIM as mean ± std over
+the expanding-window folds.
 
 ## Usage
 
 ```bash
-# 1) cache the cropped-to-field NDMI stack
-python scripts/preprocess.py
+# 1) (optional) re-cache the cropped-to-field NDMI stack from raw GeoTIFFs
+python scripts/preprocess.py --out data/ndmi/ndmi_266.npz
 
 # 2) open the pipeline notebook and run top to bottom
 jupyter notebook notebooks/WREN_pipeline.ipynb
@@ -168,3 +200,24 @@ script to regenerate them.
 - NDMI filenames encode the acquisition date in the third underscore-separated
   token (`S2A_MSIL1C_20210308T095031_..._NDMI.tif`); the pipeline parses it to
   order the time series and match weather records.
+
+## Contributing / continuing the work
+
+The repo is self-contained — code, the reproducible dataset, and the scripts that
+regenerate or extend both data sources — so a collaborator can clone, install,
+and reproduce the paper's numbers immediately, then build on them. Good entry
+points:
+
+- **Extend the record.** `scripts/download_ndmi.py` and `scripts/download_weather.py`
+  are append-only and resume from what is already present, so re-running them
+  pulls only new scenes/days from the open sources.
+- **Add a forecaster.** Add a `build_*` function in `wren/models.py` (output shape
+  `(H, W, 1)`, optional `aux_dim`), then add its name to `scripts/train_cv.py`'s
+  `--models`; walk-forward CV and the baselines come for free.
+- **Change the evaluation.** `wren/evaluation.py` holds the fold logic and the
+  masked metrics; the folds are leakage-safe (sequences built within each
+  segment).
+
+Please open an issue or pull request. New results should be reported with the
+walk-forward CV protocol (mean ± std over folds) against the persistence and
+climatology baselines, so they stay comparable with the paper.

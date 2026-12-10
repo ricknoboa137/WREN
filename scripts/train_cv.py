@@ -71,7 +71,7 @@ def mean_std(vals):
 def main():
     cfg = C.Config.load()
     ap = argparse.ArgumentParser()
-    ap.add_argument("--cache", default=os.path.join(cfg.paths.cache_dir, "ndmi_266.npz"))
+    ap.add_argument("--cache", default=cfg.paths.ndmi_cache)
     ap.add_argument("--folds", type=int, default=4)
     ap.add_argument("--val-items", type=int, default=24)
     ap.add_argument("--initial-frac", type=float, default=0.5)

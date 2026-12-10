@@ -55,15 +55,27 @@ WATER_STRESS_COLORS = ("#8c510a", "#d8b365", "#1a9850")  # brown -> tan -> green
 WATER_STRESS_NULL = -1
 
 
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+
+
 @dataclass
 class Paths:
-    """Filesystem locations of the (external) input data."""
+    """Filesystem locations of the input data.
 
+    Defaults point at the small reproducible dataset shipped under ``data/`` so a
+    fresh checkout runs with no configuration. ``ndmi_folder`` is the only path
+    that points outside the repo: it is the raw Sentinel-2 GeoTIFF directory used
+    only to (re)generate ``ndmi_cache`` via ``scripts/preprocess.py`` -- the
+    81 GB of rasters are not committed. Override any of these in ``config.yaml``.
+    """
+
+    # Shipped, reproducible inputs (repo-relative; see data/README.md).
+    ndmi_cache: str = str(_REPO_ROOT / "data" / "ndmi" / "ndmi_266.npz")
+    shapefile: str = str(_REPO_ROOT / "data" / "field" / "Hatar_73_tomb.shp")
+    weather_csv: str = str(_REPO_ROOT / "data" / "weather" / "csolnok_weather_daily.csv")
+    # Raw GeoTIFF source (external, not committed): only for download/preprocess.
     ndmi_folder: str = r"C:/Users/User/Documents/Projects/LandCoverNDMI/NDMI_CSOLNOK"
-    shapefile: str = r"C:/Users/User/Documents/Projects/LandCoverNDMI/ThematicMaps/Hatar_73_tomb.shp"
-    weather_csv: str = r"C:/Users/User/Documents/Projects/SoilSensor/pivoted_all_data.csv"
-    # Where preprocessed caches / trained models / logs are written (inside repo,
-    # but git-ignored).
+    # Where preprocessed caches / trained models / logs are written (git-ignored).
     cache_dir: str = "artifacts/cache"
     model_dir: str = "artifacts/models"
     log_dir: str = "artifacts/logs"
