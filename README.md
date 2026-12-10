@@ -40,6 +40,8 @@ wren/                     # the package
   waterstress.py          # classify predicted NDMI -> stress label map
   baselines.py            # mean / linear (Ridge) reference baselines
 scripts/preprocess.py     # CLI: cache the cropped NDMI stack to .npz
+scripts/download_ndmi.py  # extend the NDMI series from Sentinel-2 (Planetary Computer)
+scripts/download_weather.py  # extend the soil/weather series from the aszalymonitoring API
 notebooks/WREN_pipeline.ipynb   # clean end-to-end driver
 tools/make_figures.py     # draws the figures of the paper (manuscript: repo WREN-Journal)
 tools/extended_analysis.py  # data analyses and reference forecasts of the paper (no training)
@@ -113,6 +115,29 @@ X, y, w = datasets.make_ndmi_sequences(items, sequence_length=3)
 model = models.compile_unet_lstm(models.build_unet_lstm(X.shape[1:]))
 model.fit(X, y, sample_weight=w, epochs=10, validation_split=0.2)
 ```
+
+## Refreshing the data
+
+Both input series can be brought up to date with self-contained scripts (no
+credentials, append-only — existing data is never rewritten):
+
+```bash
+# NDMI scenes (Sentinel-2 L2A via Microsoft Planetary Computer, cloud < 20%)
+python scripts/download_ndmi.py --start 2024-11-11 --end 2026-12-09
+
+# Weather/soil daily means (Csolnok station, Hungarian drought-monitoring API).
+# Resumes from the day after the station's last row in the pivoted CSV.
+python scripts/download_weather.py --station Csolnok --todate 2026-12-31
+```
+
+`download_weather.py` pulls the four variables WREN uses — air temperature,
+relative humidity, and soil temperature/moisture at 10 cm — from the documented
+`api.php` endpoint (`getvariables` / `getstations` / `getmeas`), collapses the
+hourly readings to a daily mean (reproducing the original dataset exactly), and
+appends only new days to `pivoted_all_data.csv`. The variable ids and station
+coordinates are resolved from the API at runtime, not hardcoded. (The historical
+export contains some duplicate daily rows per station; `weather.daily_means`
+collapses them by group-mean, so they do not affect training.)
 
 ## Trained models
 
