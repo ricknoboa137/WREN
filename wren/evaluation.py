@@ -46,6 +46,37 @@ def walk_forward_folds(n_items: int, n_folds: int = 4,
     return folds
 
 
+def masked_ssim(y, p, m, R=2.0, sigma=1.5, k1=0.01, k2=0.03) -> float:
+    """SSIM of one image pair using in-field pixels only.
+
+    Local means, variances and the covariance are computed with an 11x11 Gaussian
+    window (sigma 1.5) by normalized convolution over the mask, so out-of-field
+    pixels never enter a window; the SSIM map is averaged over in-field pixels.
+    """
+    from scipy.ndimage import gaussian_filter
+    m = m.astype("float64")
+    y = np.where(m > 0, y, 0.0).astype("float64")
+    p = np.where(m > 0, p, 0.0).astype("float64")
+    g = lambda a: gaussian_filter(a, sigma, truncate=3.5, mode="constant", cval=0.0)  # 11x11
+    w = g(m)
+    ok = (m > 0) & (w > 1e-6)
+    ws = np.where(w > 1e-6, w, 1.0)
+    mu_y, mu_p = g(m * y) / ws, g(m * p) / ws
+    var_y = g(m * y * y) / ws - mu_y ** 2
+    var_p = g(m * p * p) / ws - mu_p ** 2
+    cov = g(m * y * p) / ws - mu_y * mu_p
+    c1, c2 = (k1 * R) ** 2, (k2 * R) ** 2
+    s = ((2 * mu_y * mu_p + c1) * (2 * cov + c2)) / ((mu_y ** 2 + mu_p ** 2 + c1) * (var_y + var_p + c2))
+    return float(s[ok].mean())
+
+
+def per_sample_mae(y_true, y_pred, ww) -> np.ndarray:
+    """In-field MAE of each sample (for error-vs-gap and per-date plots)."""
+    yt, yp, m = np.squeeze(y_true, -1) if y_true.ndim == 4 else y_true, \
+        np.squeeze(y_pred, -1) if y_pred.ndim == 4 else y_pred, ww.astype(bool)
+    return np.array([float(np.abs(yp[i] - yt[i])[m[i]].mean()) for i in range(len(yt))], dtype="float32")
+
+
 def masked_metrics(y_true, y_pred, ww) -> Dict[str, float]:
     """Masked MAE / PSNR / SSIM over in-field pixels (null pixels ignored)."""
     yt, yp, m = y_true[..., 0], y_pred[..., 0], ww.astype(bool)
@@ -54,9 +85,7 @@ def masked_metrics(y_true, y_pred, ww) -> Dict[str, float]:
     for i in range(len(yt)):
         mse = float(((yp[i] - yt[i])[m[i]] ** 2).mean())
         ps.append(10 * np.log10(4.0 / mse) if mse > 1e-10 else 100.0)
-    ytf = np.where(m, yt, 0.0)[..., None].astype("float32")
-    ypf = np.where(m, yp, 0.0)[..., None].astype("float32")
-    ssim = float(tf.reduce_mean(tf.image.ssim(tf.constant(ytf), tf.constant(ypf), max_val=2.0)))
+    ssim = float(np.mean([masked_ssim(yt[i], yp[i], m[i]) for i in range(len(yt))]))
     return {"mae": round(mae, 4), "psnr": round(float(np.mean(ps)), 2), "ssim": round(ssim, 4)}
 
 

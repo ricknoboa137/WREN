@@ -33,15 +33,13 @@ RESULTS = {}
 # ------------------------------------------------------------------ helpers
 def metrics(y, p, m):
     """Masked MAE, PSNR and SSIM, computed as in the paper (Section 2.5)."""
-    import tensorflow as tf
+    from wren.evaluation import masked_ssim
     mae = float(np.abs(p - y)[m].mean())
     ps = []
     for i in range(len(y)):
         mse = float(((p[i] - y[i])[m[i]] ** 2).mean())
         ps.append(10 * np.log10(R ** 2 / mse) if mse > 1e-10 else 100.0)
-    yt = np.where(m, y, 0.0)[..., None].astype("float32")
-    yp = np.where(m, p, 0.0)[..., None].astype("float32")
-    ssim = float(tf.reduce_mean(tf.image.ssim(tf.constant(yt), tf.constant(yp), max_val=R)))
+    ssim = float(np.mean([masked_ssim(y[i], p[i], m[i], R=R) for i in range(len(y))]))
     return {"mae": round(mae, 4), "psnr": round(float(np.mean(ps)), 2), "ssim": round(ssim, 4)}
 
 
@@ -121,6 +119,12 @@ def main():
     hu = hu.to_crs("EPSG:23700") if hu.crs is not None else hu.set_crs("EPSG:4326").to_crs("EPSG:23700")
     hu.boundary.plot(ax=ax[0], color="k", lw=0.8)
     ax[0].plot(geom.centroid.x, geom.centroid.y, marker="*", color="#d62728", ms=14)
+    ax[0].annotate("A", (geom.centroid.x, geom.centroid.y), xytext=(6, 4), textcoords="offset points", fontsize=10)
+    fb = gpd.read_file(os.path.join(os.path.dirname(cfg.paths.shapefile), "SZ_24_EOV.shp"))
+    cb = (fb.set_crs("EPSG:23700") if fb.crs is None else fb.to_crs("EPSG:23700")).geometry.union_all().centroid
+    ax[0].plot(cb.x, cb.y, marker="*", color="#1f77b4", ms=14)
+    ax[0].annotate("B", (cb.x, cb.y), xytext=(6, -10), textcoords="offset points", fontsize=10)
+    RESULTS["field_b_distance_km"] = round(float(np.hypot(cb.x - geom.centroid.x, cb.y - geom.centroid.y)) / 1000, 1)
     ax[0].set_title("Location in Hungary", fontsize=10); ax[0].set_xticks([]); ax[0].set_yticks([])
     ax[0].set_aspect("equal")
     k = int(np.argmax([d.month == 5 for d in dates]))           # a spring scene
@@ -238,25 +242,44 @@ def main():
     def nanfill(a, fb):
         return np.where(np.isnan(a), fb, a).astype("float32")
 
+    from wren.evaluation import walk_forward_folds
+    folds = walk_forward_folds(len(items), n_folds=4, initial_frac=0.5, val_items=24)
+    fold_test = [np.arange(f["test"][0], f["test"][1] - S) for f in folds]      # sample indices
+    fold_train = [np.arange(f["train"][0], f["train"][1] - S) for f in folds]
+    doy_t = np.array([date_of(items[i + S]).timetuple().tm_yday for i in range(N)])
+
     with np.errstate(all="ignore"):
         mean3 = nanfill(np.nanmean(seq_raw, axis=1), last)
         prev = nanfill(seq_raw[:, -2], last)
         linex = np.clip(2 * last - prev, -1, 1)
-        clim = nanfill(np.nanmean(stack[[i + S for i in tr]], axis=0), 0.0)
-        climimg = np.broadcast_to(clim, last.shape)
-        doy_t = np.array([date_of(items[i + S]).timetuple().tm_yday for i in range(N)])
-        seas = np.empty_like(last)
-        for k in range(N):
-            dd = np.abs(doy_t[tr] - doy_t[k]); dd = np.minimum(dd, 365 - dd)
-            sel = [i + S for i, ok in zip(tr, dd <= 30) if ok and i != k]
-            seas[k] = nanfill(np.nanmean(stack[sel], axis=0), clim) if sel else clim
         fmlast = np.array([np.nanmean(seq_raw[k, -1]) for k in range(N)])
         flat = np.where(m, fmlast[:, None, None], 0.0).astype("float32")
+        # climatologies from the training targets of each fold (as in train_cv.py)
+        climimg = np.zeros_like(last); seas = np.zeros_like(last)
+        for trs, tes in zip(fold_train, fold_test):
+            clim = yy[trs].mean(axis=0)
+            climimg[tes] = clim
+            for k in tes:
+                dd = np.abs(doy_t[trs] - doy_t[k]); dd = np.minimum(dd, 365 - dd)
+                sel = trs[dd <= 30]
+                seas[k] = yy[sel].mean(axis=0) if len(sel) else clim
 
     base = {"Persistence (last image)": last, "Mean of the last three images": mean3,
             "Linear extrapolation": linex, "Field-mean persistence": flat,
             "Training climatology": climimg, "Seasonal climatology (±30 days)": seas}
-    RESULTS["baselines_val"] = {k: metrics(yy[va], v[va], m[va]) for k, v in base.items()}
+
+    def fold_mean(fn):
+        """Mean and standard deviation over the four walk-forward test folds."""
+        vals = [fn(tes) for tes in fold_test]
+        out = {}
+        for key in vals[0]:
+            arr = np.array([v[key] for v in vals], dtype=float)
+            out[key] = {"mean": round(float(arr.mean()), 4), "std": round(float(arr.std()), 4)}
+        return out
+
+    RESULTS["walk_forward_test_samples"] = [int(len(x)) for x in fold_test]
+    RESULTS["baselines_walk_forward"] = {k: fold_mean(lambda tes, v=v: metrics(yy[tes], v[tes], m[tes]))
+                                         for k, v in base.items()}
     RESULTS["baselines_all"] = {k: metrics(yy, v, m) for k, v in base.items()
                                 if not k.startswith(("Training", "Seasonal"))}
 
@@ -279,11 +302,10 @@ def main():
     full = np.ones_like(m)
     abl = {}
     for name, pred in [("Persistence (last image)", last), ("Training climatology", climimg)]:
-        r = {"masked": metrics(yy[va], pred[va], m[va])}
+        r = {"masked": fold_mean(lambda tes: metrics(yy[tes], pred[tes], m[tes]))}
         for fill in (0.0, 1.0):
-            yt = np.where(m[va], yy[va], fill)
-            pp_ = np.where(m[va], pred[va], fill)
-            r[f"fill_{fill:g}"] = metrics(yt, pp_, full[va])
+            r[f"fill_{fill:g}"] = fold_mean(lambda tes, fill=fill: metrics(
+                np.where(m[tes], yy[tes], fill), np.where(m[tes], pred[tes], fill), full[tes]))
         abl[name] = r
     RESULTS["masking_ablation"] = abl
 
@@ -373,15 +395,28 @@ def main():
         a.spines[["top", "right"]].set_visible(False)
     save(fig, "fig_stress_fractions.pdf")
 
-    # agreement of the stress maps of each baseline with the observed map (validation)
-    agree = {}
-    for name, pred in base.items():
-        a = np.digitize(yy[va][m[va]], th); b = np.digitize(pred[va][m[va]], th)
+    # agreement of the stress maps with the observed maps on the walk-forward test folds
+    def agreement(yt, pr, mk):
+        a = np.digitize(yt[mk], th); b = np.digitize(pr[mk], th)
         po, kp, _ = kappa(a, b)
-        frac_err = np.mean([np.abs(np.mean(np.digitize(pred[k][m[k]], th) == 0) - np.mean(np.digitize(yy[k][m[k]], th) == 0)) for k in va])
-        agree[name] = {"overall_accuracy": round(po, 3), "kappa": round(kp, 3),
-                       "drought_fraction_abs_error": round(float(frac_err), 3)}
-    RESULTS["stress_agreement_val"] = agree
+        fe = np.mean([abs(np.mean(np.digitize(pr[i][mk[i]], th) == 0) - np.mean(np.digitize(yt[i][mk[i]], th) == 0))
+                      for i in range(len(yt))])
+        return {"overall_accuracy": po, "kappa": kp, "drought_fraction_abs_error": float(fe)}
+
+    agree = {k: fold_mean(lambda tes, v=v: agreement(yy[tes], v[tes], m[tes])) for k, v in base.items()}
+    cv_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "results", "cv")
+    learned = {"unet_lstm_res": "Residual U-Net--LSTM", "unet_lstm_v2": "U-Net--LSTM",
+               "convlstm": "ConvLSTM", "image_transformer": "Image transformer"}
+    if all(os.path.exists(os.path.join(cv_dir, f"predictions_fold{f + 1}.npz")) for f in range(len(folds))):
+        zs = [np.load(os.path.join(cv_dir, f"predictions_fold{f + 1}.npz")) for f in range(len(folds))]
+        for f, (z, tes) in enumerate(zip(zs, fold_test)):     # the saved folds must be these folds
+            assert len(z["y"]) == len(tes)
+            assert np.allclose(z["y"].astype("float32"), yy[tes], atol=2e-3)
+        for key, label in learned.items():
+            vals = [agreement(z["y"].astype("float32"), z[key].astype("float32"), z["w"]) for z in zs]
+            agree[label] = {q: {"mean": round(float(np.mean([v[q] for v in vals])), 4),
+                                "std": round(float(np.std([v[q] for v in vals])), 4)} for q in vals[0]}
+    RESULTS["stress_agreement_walk_forward"] = agree
 
     # threshold sensitivity of the persistence stress maps (all sequences)
     sens = {}

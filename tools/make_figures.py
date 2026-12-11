@@ -1,8 +1,10 @@
 """Generate all figures for the WREN manuscript into the figures/ folder of the paper repository.
 
 Usage (from repo root, with the project env):
-    python tools/make_figures.py cheap   # data + architecture figures only
-    python tools/make_figures.py all      # also trains the forecasters (slow)
+    python tools/make_figures.py
+
+The forecast figures are drawn from the walk-forward results in results/cv/
+(written by scripts/train_cv.py); nothing is trained here except the small soil MLP.
 
 Figures are vector PDFs so they scale cleanly in the paper. The manuscript is kept in a
 separate repository (WREN-Journal); set WREN_PAPER_DIR if it is not next to this one.
@@ -95,18 +97,30 @@ def fig_corr_heatmap(items, daily, cfg):
 
 
 def fig_soil_scatter(items, daily, cfg, cols):
-    from sklearn.model_selection import train_test_split
     from sklearn.preprocessing import StandardScaler
     from sklearn.metrics import r2_score
     from wren import weather, datasets, models
     matched = weather.match_ndmi_to_weather(items, daily, cfg.station_name, value_cols=cols)
     Xs, ys, _ = datasets.make_soil_feature_table(matched, sequence_length=cfg.sequence_length)
     names = list(weather.SOIL_COLS)
-    Xtr, Xva, ytr, yva = train_test_split(Xs, ys, test_size=0.2, random_state=42)
+    import json
+    import tensorflow as tf
+    from sklearn.metrics import mean_absolute_error
+    from wren import baselines
+    cut = int(round(0.8 * len(Xs)))          # chronological: first 80% of dates train, last 20% test
+    Xtr, Xva, ytr, yva = Xs[:cut], Xs[cut:], ys[:cut], ys[cut:]
+    # Table of the paper (mean, ridge, MLP) and the scatter come from the same fit.
+    res = baselines.regression_baselines(Xtr, ytr, Xva, yva, names, verbose=False)
+    tf.random.set_seed(42); np.random.seed(42)
     xs, ysc = StandardScaler().fit(Xtr), StandardScaler().fit(ytr)
     mlp = models.compile_regressor(models.build_soil_mlp(Xs.shape[1], num_targets=len(names)), num_targets=len(names))
     mlp.fit(xs.transform(Xtr), ysc.transform(ytr), epochs=300, batch_size=8, verbose=0)
     pred = ysc.inverse_transform(mlp.predict(xs.transform(Xva), verbose=0))
+    res["MLP"] = {t: {"r2": float(r2_score(yva[:, j], pred[:, j])),
+                      "mae": float(mean_absolute_error(yva[:, j], pred[:, j]))} for j, t in enumerate(names)}
+    res["n_train"], res["n_val"] = int(len(Xtr)), int(len(Xva))
+    with open(os.path.join(FIGDIR, "soil_results.json"), "w", encoding="utf-8") as fh:
+        json.dump(res, fh, indent=2)
     fig, ax = plt.subplots(1, 2, figsize=(9, 4.3))
     for j, nm in enumerate(names):
         ax[j].scatter(yva[:, j], pred[:, j], alpha=0.7, edgecolor="k", linewidth=0.3)
@@ -117,36 +131,98 @@ def fig_soil_scatter(items, daily, cfg, cols):
     save(fig, "fig_soil_scatter.pdf")
 
 
-def fig_forecast_bar():
-    """Walk-forward CV results (mean +/- std over folds), read from the CV run."""
+RESULTS_DIR = os.path.join(REPO, "results")
+LABELS = {"persistence": "Persistence", "unet_lstm_v2": "U-Net–LSTM", "convlstm": "ConvLSTM",
+          "image_transformer": "Transformer", "unet_lstm_res": "Residual\nU-Net–LSTM",
+          "climatology": "Climatology"}
+COLORS = {"persistence": "#7f7f7f", "unet_lstm_v2": "#1f77b4", "convlstm": "#2ca02c",
+          "image_transformer": "#d62728", "unet_lstm_res": "#ff7f0e", "climatology": "#9467bd"}
+
+
+def _summary(run):
     import csv
-    cv_csv = os.path.join(REPO, "artifacts", "models", "cv", "cv_summary.csv")
-    order = ["persistence", "unet_lstm_v2", "convlstm", "image_transformer", "climatology"]
-    labels = {"persistence": "Persistence", "unet_lstm_v2": "U-Net–LSTM",
-              "convlstm": "ConvLSTM", "image_transformer": "Transformer",
-              "climatology": "Climatology"}
-    rows = {r["model"]: r for r in csv.DictReader(open(cv_csv))}
-    names = [labels[m] for m in order]
-    mae = [float(rows[m]["MAE_mean"]) for m in order]
-    mae_e = [float(rows[m]["MAE_std"]) for m in order]
-    psnr = [float(rows[m]["PSNR_mean"]) for m in order]
-    psnr_e = [float(rows[m]["PSNR_std"]) for m in order]
-    ssim = [float(rows[m]["SSIM_mean"]) for m in order]
-    ssim_e = [float(rows[m]["SSIM_std"]) for m in order]
-    cols = ["#7f7f7f", "#1f77b4", "#2ca02c", "#d62728", "#9467bd"]
-    fig, ax = plt.subplots(1, 3, figsize=(12, 3.8))
-    for a, vals, errs, ttl, fmt in zip(
-            ax, [mae, psnr, ssim], [mae_e, psnr_e, ssim_e],
-            ["Masked MAE (↓)", "Masked PSNR, dB (↑)", "Masked SSIM (↑)"],
-            ["{:.3f}", "{:.1f}", "{:.3f}"]):
-        bars = a.bar(names, vals, yerr=errs, capsize=3, color=cols,
-                     error_kw=dict(ecolor="#333", lw=1))
-        a.set_title(ttl); a.tick_params(axis="x", rotation=25)
-        for b, v, e in zip(bars, vals, errs):
-            a.text(b.get_x() + b.get_width() / 2, v + e, fmt.format(v),
-                   ha="center", va="bottom", fontsize=7.5)
-    fig.suptitle("Walk-forward cross-validation (mean ± std over 4 folds, 2021–2026)", fontsize=10)
+    return {r["model"]: r for r in csv.DictReader(open(os.path.join(RESULTS_DIR, run, "cv_summary.csv")))}
+
+
+def fig_forecast_bar():
+    """Walk-forward CV results (mean +/- std over folds) for both fields."""
+    order = ["persistence", "unet_lstm_res", "unet_lstm_v2", "convlstm", "image_transformer", "climatology"]
+    fig, ax = plt.subplots(2, 3, figsize=(12.5, 7.2))
+    for r, (run, field) in enumerate([("cv", "Field A (Csolnok)"), ("cv_sz24", "Field B (SZ-24)")]):
+        rows = _summary(run)
+        for c, (key, ttl, fmt) in enumerate([("MAE", "Masked MAE (↓)", "{:.3f}"),
+                                             ("PSNR", "Masked PSNR, dB (↑)", "{:.1f}"),
+                                             ("SSIM", "Masked SSIM (↑)", "{:.3f}")]):
+            a = ax[r, c]
+            vals = [float(rows[m][f"{key}_mean"]) for m in order]
+            errs = [float(rows[m][f"{key}_std"]) for m in order]
+            bars = a.bar([LABELS[m] for m in order], vals, yerr=errs, capsize=3,
+                         color=[COLORS[m] for m in order], error_kw=dict(ecolor="#333", lw=1))
+            a.set_title(f"{field}: {ttl}", fontsize=9.5)
+            a.tick_params(axis="x", rotation=35, labelsize=8)
+            for bb, v, e in zip(bars, vals, errs):
+                a.text(bb.get_x() + bb.get_width() / 2, v + e, fmt.format(v),
+                       ha="center", va="bottom", fontsize=7)
+    fig.tight_layout()
     save(fig, "fig_forecast_bar.pdf")
+
+
+def fig_experiments():
+    """(a) random vs walk-forward split, (b) masked vs filled loss, (c) error vs revisit gap."""
+    learned = ["unet_lstm_v2", "convlstm", "image_transformer"]
+    fig, ax = plt.subplots(1, 3, figsize=(13, 3.9))
+
+    walk, rand, filled = _summary("cv"), _summary("cv_random"), _summary("cv_filled")
+    x = np.arange(len(learned) + 1); wd = 0.38
+    models_a = learned + ["unet_lstm_res"]
+    rel = lambda s, m: float(s[m]["MAE_mean"]) / float(s["persistence"]["MAE_mean"])
+    ax[0].bar(x - wd / 2, [rel(rand, m) for m in models_a], wd, color="#bbbbbb", label="Random split")
+    ax[0].bar(x + wd / 2, [rel(walk, m) for m in models_a], wd, color="#1f77b4", label="Walk-forward")
+    ax[0].axhline(1.0, color="k", lw=1, ls="--")
+    ax[0].set_xticks(x); ax[0].set_xticklabels([LABELS[m] for m in models_a], fontsize=8)
+    ax[0].set_ylabel("MAE / persistence MAE"); ax[0].legend(fontsize=8)
+    ax[0].set_title("(a) Evaluation split", fontsize=10)
+
+    x = np.arange(len(learned))
+    for off, s, col, lab in [(-wd / 2, walk, "#1f77b4", "Masked loss"), (wd / 2, filled, "#bbbbbb", "Filled loss")]:
+        ax[1].bar(x + off, [float(s[m]["MAE_mean"]) for m in learned], wd,
+                  yerr=[float(s[m]["MAE_std"]) for m in learned], capsize=3, color=col, label=lab)
+    ax[1].axhline(float(walk["persistence"]["MAE_mean"]), color="k", lw=1, ls="--", label="Persistence")
+    ax[1].set_xticks(x); ax[1].set_xticklabels([LABELS[m] for m in learned], fontsize=8)
+    ax[1].set_ylabel("Masked MAE (walk-forward)"); ax[1].legend(fontsize=8)
+    ax[1].set_title("(b) Loss during training", fontsize=10)
+
+    bins = [(0, 5), (6, 10), (11, 20), (21, 999)]
+    names = ["≤5", "6–10", "11–20", ">20"]
+    for run, ls, field in [("cv", "-", "A"), ("cv_sz24", "--", "B")]:
+        zs = [np.load(os.path.join(RESULTS_DIR, run, f"predictions_fold{k}.npz")) for k in range(1, 5)]
+        g = np.concatenate([z["gap_days"] for z in zs])
+        for key, col in [("mae_persistence", COLORS["persistence"]), ("mae_unet_lstm_res", COLORS["unet_lstm_res"])]:
+            e = np.concatenate([z[key] for z in zs])
+            ax[2].plot(names, [e[(g >= lo) & (g <= hi)].mean() for lo, hi in bins], ls, marker="o", color=col,
+                       label=f"{'Persistence' if key == 'mae_persistence' else 'Residual U-Net–LSTM'}, field {field}")
+    ax[2].set_xlabel("Days since the last image"); ax[2].set_ylabel("Masked MAE (test folds)")
+    ax[2].legend(fontsize=7); ax[2].set_title("(c) Error against revisit gap", fontsize=10)
+    for a in ax:
+        a.grid(alpha=0.3, axis="y")
+    fig.tight_layout()
+    save(fig, "fig_experiments.pdf")
+
+
+def fig_learning_curves(run="cv", fold=3):
+    """Training and validation loss of each model in one fold (from the saved history)."""
+    import json
+    d = json.load(open(os.path.join(RESULTS_DIR, run, "cv_results.json"), encoding="utf-8"))
+    h = d["per_fold"][fold]["history"]
+    fig, ax = plt.subplots(1, len(h), figsize=(3.2 * len(h), 3.0), sharey=True)
+    for a, (m, hm) in zip(ax, h.items()):
+        a.plot(hm["loss"], label="training"); a.plot(hm["val_loss"], label="validation")
+        best = int(np.argmin(hm["val_loss"]))
+        a.axvline(best, color="k", ls=":", lw=1)
+        a.set_title(LABELS[m].replace("\n", " "), fontsize=9); a.set_xlabel("epoch"); a.set_yscale("log")
+    ax[0].set_ylabel("masked MSE"); ax[0].legend(fontsize=8)
+    fig.tight_layout()
+    save(fig, "fig_learning_curves.pdf")
 
 
 # ------------------------------------------------------- architecture diagrams
@@ -208,89 +284,84 @@ def fig_arch_transformer():
 
 
 # ------------------------------------------------------- training-based figures
-def _masked_metrics(y_true, y_pred, ww):
-    import tensorflow as tf
-    yt = y_true[..., 0]; yp = y_pred[..., 0]; m = ww.astype(bool)
-    mae = float(np.abs(yp - yt)[m].mean())
-    ps = []
-    for i in range(len(yt)):
-        mse = float(((yp[i] - yt[i])[m[i]] ** 2).mean())
-        ps.append(10 * np.log10(4.0 / mse) if mse > 1e-10 else 100.0)
-    ytf = np.where(m, yt, 0.0)[..., None].astype("float32")
-    ypf = np.where(m, yp, 0.0)[..., None].astype("float32")
-    ssim = float(tf.reduce_mean(tf.image.ssim(tf.constant(ytf), tf.constant(ypf), max_val=2.0)))
-    return mae, float(np.mean(ps)), ssim
+CV_DIR = os.path.join(REPO, "results", "cv")
+CV_MODELS = [("persistence", "Persistence"), ("unet_lstm_res", "Residual U-Net–LSTM"),
+             ("unet_lstm_v2", "U-Net–LSTM"), ("convlstm", "ConvLSTM"), ("image_transformer", "Transformer")]
 
 
-def train_figures(cfg, items, daily):
-    from sklearn.model_selection import train_test_split
-    from tensorflow.keras.callbacks import EarlyStopping
-    from wren import datasets, models, plotting, waterstress
-    X, aux, y, w, _ = datasets.make_conditioned_sequences(items, daily, cfg.station_name,
-                                                          sequence_length=cfg.sequence_length)
-    idx = np.arange(len(X)); tr, va = train_test_split(idx, test_size=0.2, random_state=42)
-    Xt, at, yt, wt = X[tr], aux[tr], y[tr], w[tr]
-    Xv, av, yv, wv = X[va], aux[va], y[va], w[va]
+def cv_figures(n_examples=3, min_days_apart=30):
+    """Example forecasts and stress maps from the saved walk-forward test predictions.
 
-    def es():
-        return EarlyStopping(monitor="val_loss", patience=12, restore_best_weights=True)
-
-    unet = models.compile_unet_lstm(models.build_unet_lstm(X.shape[1:], 1, aux.shape[1]))
-    uh = unet.fit([Xt, at], yt, sample_weight=wt, validation_data=([Xv, av], yv, wv),
-                  epochs=60, batch_size=4, verbose=0, callbacks=[es()])
-    vit = models.compile_unet_lstm(models.build_image_transformer(X.shape[1:], 1, aux.shape[1]))
-    vh = vit.fit([Xt, at], yt, sample_weight=wt, validation_data=([Xv, av], yv, wv),
-                 epochs=200, batch_size=4, verbose=0, callbacks=[es()])
-
-    # Report best-epoch validation metrics (consistent with the manuscript table).
-    persist = _masked_metrics(yv, Xv[:, -1], wv)
-    um = _masked_metrics(yv, unet.predict([Xv, av], verbose=0), wv)
-    vm = _masked_metrics(yv, vit.predict([Xv, av], verbose=0), wv)
-    with open(os.path.join(FIGDIR, "metrics.txt"), "w") as fh:
-        fh.write(f"epochs_unet={len(uh.history['loss'])} epochs_vit={len(vh.history['loss'])}\n")
-        fh.write(f"PERSISTENCE MAE={persist[0]:.4f} PSNR={persist[1]:.2f} SSIM={persist[2]:.4f}\n")
-        fh.write(f"UNET MAE={um[0]:.4f} PSNR={um[1]:.2f} SSIM={um[2]:.4f} params={unet.count_params()}\n")
-        fh.write(f"VIT MAE={vm[0]:.4f} PSNR={vm[1]:.2f} SSIM={vm[2]:.4f} params={vit.count_params()}\n")
-    print("metrics:", open(os.path.join(FIGDIR, "metrics.txt")).read())
-
-    save(plotting.plot_history(uh, title="U-Net–LSTM"), "fig_history_unet.pdf")
-    save(plotting.plot_history(vh, title="Image transformer"), "fig_history_vit.pdf")
-
-    n = min(3, len(va))
-    fig, ax = plt.subplots(n, 3, figsize=(9, 3 * n)); ax = np.atleast_2d(ax)
-    for r in range(n):
-        m = wv[r].astype(bool)
-        up = unet.predict([Xv[r:r+1], av[r:r+1]], verbose=0)[0, ..., 0]
-        vp = vit.predict([Xv[r:r+1], av[r:r+1]], verbose=0)[0, ..., 0]
-        for c, (img, t) in enumerate([(y[va[r], ..., 0], "True next NDMI"),
-                                      (up, "U-Net–LSTM"), (vp, "Transformer")]):
-            ax[r, c].imshow(np.where(m, img, np.nan), cmap="winter", vmin=-1, vmax=1)
+    Examples are the test targets with the largest in-field NDMI standard deviation
+    (at least ``min_days_apart`` days apart), so the panels show spatial structure.
+    The stress-map example is the target whose three classes are most evenly mixed.
+    """
+    import datetime as dt
+    from wren import waterstress
+    folds = sorted(f for f in os.listdir(CV_DIR) if f.startswith("predictions_fold"))
+    zs = [np.load(os.path.join(CV_DIR, f)) for f in folds]
+    y = np.concatenate([z["y"] for z in zs]).astype("float32")
+    w = np.concatenate([z["w"] for z in zs])
+    dates = np.concatenate([z["dates"] for z in zs])
+    pred = {k: np.concatenate([(z["last"] if k == "persistence" else z[k]) for z in zs]).astype("float32")
+            for k, _ in CV_MODELS}
+    day = [dt.date.fromisoformat(str(d)) for d in dates]
+    spread = np.array([y[i][w[i]].std() for i in range(len(y))])
+    rows = []
+    for i in np.argsort(-spread):
+        if all(abs((day[i] - day[j]).days) >= min_days_apart for j in rows):
+            rows.append(int(i))
+        if len(rows) == n_examples:
+            break
+    rows = sorted(rows, key=lambda i: day[i])
+    cols = [("y", "Observed")] + CV_MODELS
+    fig, ax = plt.subplots(len(rows), len(cols), figsize=(2.3 * len(cols), 2.5 * len(rows)))
+    for r, k in enumerate(rows):
+        m = w[k]
+        lo, hi = np.percentile(y[k][m], [2, 98])       # color range of the observed image
+        for c, (key, title) in enumerate(cols):
+            img = y[k] if key == "y" else pred[key][k]
+            im = ax[r, c].imshow(np.where(m, img, np.nan), cmap="RdYlGn", vmin=lo, vmax=hi)
             ax[r, c].set_xticks([]); ax[r, c].set_yticks([])
             if r == 0:
-                ax[r, c].set_title(t)
+                ax[r, c].set_title(title, fontsize=10)
+        ax[r, 0].set_ylabel(str(dates[k]), fontsize=9)
+        fig.colorbar(im, ax=ax[r, :], shrink=0.85, pad=0.01, label="NDMI")
     save(fig, "fig_pred_compare.pdf")
 
-    r = 0; m = wv[r].astype(bool)
-    up = unet.predict([Xv[r:r+1], av[r:r+1]], verbose=0)[0, ..., 0]
-    vp = vit.predict([Xv[r:r+1], av[r:r+1]], verbose=0)[0, ..., 0]
-    fig, ax = plt.subplots(1, 3, figsize=(12, 4))
-    for a, (name, fld) in zip(ax, [("True", y[va[r], ..., 0]), ("U-Net–LSTM", up), ("Transformer", vp)]):
-        waterstress.plot_stress_map(waterstress.classify(np.where(m, fld, np.nan), valid_mask=m),
-                                    ax=a, title=f"{name} water stress")
+    th = waterstress.C.WATER_STRESS_THRESHOLDS
+    frac = np.array([[np.mean(np.digitize(y[i][w[i]], th) == c) for c in range(3)] for i in range(len(y))])
+    k = int(np.argmax(frac.min(axis=1)))
+    m = w[k]
+    fig, ax = plt.subplots(1, len(cols), figsize=(2.6 * len(cols), 3.2))
+    for a, (key, title) in zip(ax, cols):
+        img = y[k] if key == "y" else pred[key][k]
+        waterstress.plot_stress_map(waterstress.classify(np.where(m, img, np.nan), valid_mask=m),
+                                    ax=a, title=title)
+    leg = ax[0].get_legend()
+    handles = getattr(leg, "legend_handles", None) or leg.legendHandles
+    labels = [tx.get_text() for tx in leg.get_texts()]
+    for a in ax:
+        if a.get_legend() is not None:
+            a.get_legend().remove()
+    fig.legend(handles, labels, loc="lower center", ncol=len(labels), fontsize=9, frameon=False)
+    fig.subplots_adjust(bottom=0.12)
+    fig.suptitle(f"Target date {dates[k]}", fontsize=10)
     save(fig, "fig_waterstress.pdf")
+    print("examples:", [str(dates[i]) for i in rows], "stress map:", str(dates[k]))
 
 
 def main():
-    mode = sys.argv[1] if len(sys.argv) > 1 else "all"
     cfg, items, df, daily, cols = load_pipeline()
     fig_ndmi_crop(items)
     fig_corr_heatmap(items, daily, cfg)
     fig_soil_scatter(items, daily, cfg, cols)
     fig_forecast_bar()
+    fig_experiments()
+    fig_learning_curves()
     fig_arch_unet()
     fig_arch_transformer()
-    if mode == "all":
-        train_figures(cfg, items, daily)
+    cv_figures()
     print("FIGURES DONE")
 
 

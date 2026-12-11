@@ -20,6 +20,13 @@ Usage (project env with tensorflow):
     C:/Users/User/anaconda3/envs/tf210/python.exe scripts/train_cv.py
     ... --folds 4 --epochs 60 --patience 10 --models unet_lstm_v2,convlstm,image_transformer
     ... --smoke          # tiny/fast correctness check (2 folds, 2 epochs)
+
+Experiments of the paper (defaults reproduce the main walk-forward run):
+    --split random       shuffle the pooled samples into folds instead (leaky split)
+    --loss filled        train on every pixel, no mask in the loss
+    --models unet_lstm_res   residual U-Net-LSTM (predicts the change from the
+                             last image) with the revisit gap as an extra input
+    --cache/--weather-csv/--station   another field (e.g. SZ-24)
 """
 from __future__ import annotations
 
@@ -28,6 +35,7 @@ import csv
 import json
 import os
 import sys
+import time
 
 import numpy as np
 import tensorflow as tf
@@ -52,6 +60,8 @@ def load_items(npz_path):
 
 
 def build_model(name, in_shape, aux_dim):
+    if name == "unet_lstm_res":
+        return models.build_unet_lstm_v2(in_shape, 1, aux_dim + 1, residual=True)
     if name == "unet_lstm_v2":
         return models.build_unet_lstm_v2(in_shape, 1, aux_dim)
     if name == "convlstm":
@@ -63,6 +73,26 @@ def build_model(name, in_shape, aux_dim):
     raise ValueError(f"unknown model {name}")
 
 
+def gap_feature(items_seg, seq):
+    """Days between the last input image and the target, scaled by 30 days."""
+    import datetime as dt
+    d = [dt.date(it["year"], it["month"], it["day"]) for it in items_seg]
+    return np.array([[(d[i + seq] - d[i + seq - 1]).days / 30.0]
+                     for i in range(len(d) - seq)], dtype="float32")
+
+
+def random_folds(n_samples, n_folds, val_n, seed=42):
+    """Shuffled sample folds (the leaky design): test fold k, val drawn from the rest."""
+    rng = np.random.default_rng(seed)
+    perm = rng.permutation(n_samples)
+    out = []
+    for te in np.array_split(perm, n_folds):
+        rest = np.setdiff1d(perm, te)
+        va = rng.choice(rest, size=val_n, replace=False)
+        out.append({"train": np.setdiff1d(rest, va), "val": np.sort(va), "test": np.sort(te)})
+    return out
+
+
 def mean_std(vals):
     a = np.asarray(vals, dtype=float)
     return round(float(a.mean()), 4), round(float(a.std()), 4)
@@ -72,6 +102,11 @@ def main():
     cfg = C.Config.load()
     ap = argparse.ArgumentParser()
     ap.add_argument("--cache", default=cfg.paths.ndmi_cache)
+    ap.add_argument("--weather-csv", default=cfg.paths.weather_csv)
+    ap.add_argument("--station", default=cfg.station_name)
+    ap.add_argument("--split", choices=["walk", "random"], default="walk")
+    ap.add_argument("--loss", choices=["masked", "filled"], default="masked")
+    ap.add_argument("--seed", type=int, default=None)
     ap.add_argument("--folds", type=int, default=4)
     ap.add_argument("--val-items", type=int, default=24)
     ap.add_argument("--initial-frac", type=float, default=0.5)
@@ -89,28 +124,54 @@ def main():
     model_names = [m for m in args.models.split(",") if m]
 
     items = load_items(args.cache)
-    daily = weather.daily_means(weather.load_weather(cfg.paths.weather_csv),
+    if args.seed is not None:
+        tf.random.set_seed(args.seed); np.random.seed(args.seed)
+    daily = weather.daily_means(weather.load_weather(args.weather_csv),
                                 list(weather.SOIL_COLS) + list(weather.WEATHER_FEATURE_COLS))
     folds = ev.walk_forward_folds(len(items), n_folds=args.folds,
                                   initial_frac=args.initial_frac, val_items=args.val_items)
-    print(f"{len(items)} scenes, {args.folds} folds, seq={args.seq}, aux=full+season")
+    print(f"{len(items)} scenes, {args.folds} folds, seq={args.seq}, aux=full+season, "
+          f"split={args.split}, loss={args.loss}, station={args.station}")
+    if args.split == "random":
+        # Pool every sequence of the record, then shuffle samples into folds.
+        Xa, aa, ya, wa, _ = ev.build_segment(items, daily, args.station, args.seq, FULL_WEATHER)
+        ga = gap_feature(items, args.seq)
+        da = [f"{it['year']}-{it['month']:02d}-{it['day']:02d}" for it in items[args.seq:]]
+        val_n = len(ev.build_segment(items[folds[0]["val"][0]:folds[0]["val"][1]], daily,
+                                     args.station, args.seq, FULL_WEATHER)[0])
+        rfolds = random_folds(len(Xa), args.folds, val_n)
 
     def dr(seg):
         return f"{seg[0]['year']}-{seg[0]['month']:02d}-{seg[0]['day']:02d}..{seg[-1]['year']}-{seg[-1]['month']:02d}-{seg[-1]['day']:02d}"
 
     per_fold = []                       # list of {fold, dates, metrics per model}
     for fi, fr in enumerate(folds):
-        tr_items = items[fr["train"][0]:fr["train"][1]]
-        va_items = items[fr["val"][0]:fr["val"][1]]
-        te_items = items[fr["test"][0]:fr["test"][1]]
-        Xtr, atr, ytr, wtr, aux_names = ev.build_segment(tr_items, daily, cfg.station_name, args.seq, FULL_WEATHER)
-        Xva, ava, yva, wva, _ = ev.build_segment(va_items, daily, cfg.station_name, args.seq, FULL_WEATHER)
-        Xte, ate, yte, wte, _ = ev.build_segment(te_items, daily, cfg.station_name, args.seq, FULL_WEATHER)
+        if args.split == "random":
+            rf = rfolds[fi]
+            (Xtr, atr, ytr, wtr, gtr), (Xva, ava, yva, wva, gva), (Xte, ate, yte, wte, gte) = [
+                (Xa[s], aa[s], ya[s], wa[s], ga[s]) for s in (rf["train"], rf["val"], rf["test"])]
+            aux_names = list(FULL_WEATHER) + ["doy_sin", "doy_cos"]
+            te_dates = [da[i] for i in rf["test"]]
+            rec = {"fold": fi, "train": "random", "val": "random", "test": "random"}
+        else:
+            tr_items = items[fr["train"][0]:fr["train"][1]]
+            va_items = items[fr["val"][0]:fr["val"][1]]
+            te_items = items[fr["test"][0]:fr["test"][1]]
+            Xtr, atr, ytr, wtr, aux_names = ev.build_segment(tr_items, daily, args.station, args.seq, FULL_WEATHER)
+            Xva, ava, yva, wva, _ = ev.build_segment(va_items, daily, args.station, args.seq, FULL_WEATHER)
+            Xte, ate, yte, wte, _ = ev.build_segment(te_items, daily, args.station, args.seq, FULL_WEATHER)
+            gtr, gva, gte = (gap_feature(s, args.seq) for s in (tr_items, va_items, te_items))
+            te_dates = [f"{it['year']}-{it['month']:02d}-{it['day']:02d}" for it in te_items[args.seq:]]
+            rec = {"fold": fi, "train": dr(tr_items), "val": dr(va_items), "test": dr(te_items)}
         aux_dim = atr.shape[1]
-        rec = {"fold": fi, "train": dr(tr_items), "val": dr(va_items), "test": dr(te_items),
-               "sizes": {"train": len(Xtr), "val": len(Xva), "test": len(Xte)}, "metrics": {}}
+        rec.update({"sizes": {"train": len(Xtr), "val": len(Xva), "test": len(Xte)}, "metrics": {}})
         print(f"\n=== FOLD {fi}  train {rec['train']} ({len(Xtr)})  val ({len(Xva)})  test {rec['test']} ({len(Xte)}) ===")
-
+        assert len(te_dates) == len(yte), (len(te_dates), len(yte))
+        preds = {"y": yte[..., 0].astype("float16"), "w": wte.astype(bool),
+                 "last": Xte[:, -1, ..., 0].astype("float16"), "dates": np.array(te_dates),
+                 "aux": ate.astype("float32"), "aux_names": np.array(list(aux_names)),
+                 "gap_days": (gte[:, 0] * 30.0).round().astype("int16"),
+                 "mae_persistence": ev.per_sample_mae(yte, Xte[:, -1], wte)}
         rec["metrics"]["persistence"] = ev.masked_metrics(yte, ev.persistence_predict(Xte), wte)
         rec["metrics"]["climatology"] = ev.masked_metrics(yte, ev.climatology_predict(ytr, len(Xte)), wte)
         print("  persistence", rec["metrics"]["persistence"], " climatology", rec["metrics"]["climatology"])
@@ -118,14 +179,30 @@ def main():
         for name in model_names:
             tf.keras.backend.clear_session()
             model = models.compile_unet_lstm(build_model(name, Xtr.shape[1:], aux_dim))
-            model.fit([Xtr, atr], ytr, sample_weight=wtr,
-                      validation_data=([Xva, ava], yva, wva),
+            use_gap = name == "unet_lstm_res"
+            a_tr, a_va, a_te = ((np.concatenate([a, g], axis=1) if use_gap else a)
+                                for a, g in ((atr, gtr), (ava, gva), (ate, gte)))
+            # masked: loss only on in-field pixels; filled: every pixel of the window counts
+            sw_tr, sw_va = (wtr, wva) if args.loss == "masked" else (np.ones_like(wtr), np.ones_like(wva))
+            t0 = time.time()
+            hist = model.fit([Xtr, a_tr], ytr, sample_weight=sw_tr,
+                      validation_data=([Xva, a_va], yva, sw_va),
                       epochs=args.epochs, batch_size=args.batch, verbose=0,
                       callbacks=[EarlyStopping(monitor="val_loss", patience=args.patience,
                                                restore_best_weights=True)])
-            m = ev.masked_metrics(yte, model.predict([Xte, ate], verbose=0), wte)
+            pte = model.predict([Xte, a_te], verbose=0)
+            m = ev.masked_metrics(yte, pte, wte)
             rec["metrics"][name] = m
+            preds[name] = pte[..., 0].astype("float16")
+            preds[f"mae_{name}"] = ev.per_sample_mae(yte, pte, wte)
+            h = {k: [float(v) for v in vals] for k, vals in hist.history.items()}
+            rec.setdefault("history", {})[name] = h
+            rec.setdefault("training", {})[name] = {
+                "params": int(model.count_params()), "epochs_run": len(h["loss"]),
+                "best_epoch": int(np.argmin(h["val_loss"])) + 1,
+                "best_val_loss": float(np.min(h["val_loss"])), "seconds": round(time.time() - t0, 1)}
             print(f"  {name:18s} params={model.count_params():>9,}  test={m}")
+        np.savez_compressed(os.path.join(args.out, f"predictions_fold{fi + 1}.npz"), **preds)
         per_fold.append(rec)
 
     # Aggregate across folds.
@@ -138,6 +215,7 @@ def main():
             summary[name][metric] = {"mean": mu, "std": sd}
 
     results = {"n_scenes": len(items), "folds": args.folds, "seq": args.seq,
+               "split": args.split, "loss": args.loss, "station": args.station, "cache": os.path.basename(args.cache),
                "aux_names": aux_names, "per_fold": per_fold, "summary": summary}
     with open(os.path.join(args.out, "cv_results.json"), "w") as fh:
         json.dump(results, fh, indent=2)

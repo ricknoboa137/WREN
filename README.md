@@ -103,6 +103,9 @@ regenerate the raw inputs.
 | `data/ndmi/ndmi_266.npz` | 266 field-cropped NDMI scenes (2021–2026), the model input | 5 MB |
 | `data/weather/csolnok_weather_daily.csv` | daily station record (air/soil temp, humidity, soil moisture) | 0.4 MB |
 | `data/field/Hatar_73_tomb.*` | field boundary polygon (EOV / EPSG:23700) | <2 KB |
+| `data/ndmi/ndmi_sz24.npz` | second field (SZ-24, Seregélyes): 274 NDMI scenes, Level-2A only | 4 MB |
+| `data/weather/pusztaszabolcs_weather_daily.csv` | daily record of the station nearest to SZ-24 (15.3 km) | 0.3 MB |
+| `data/field/SZ_24_EOV.*` | SZ-24 boundary polygon (EOV) | <2 KB |
 
 The 81 GB of raw Sentinel-2 GeoTIFFs are **not** committed; regenerate them with
 `scripts/download_ndmi.py` + `scripts/preprocess.py` (see **Refreshing the data**).
@@ -112,9 +115,9 @@ The 81 GB of raw Sentinel-2 GeoTIFFs are **not** committed; regenerate them with
 Everything below runs from the shipped `data/` (no raw rasters needed):
 
 ```bash
-# Walk-forward cross-validation of all forecasters on the full 2021–2026 record
-#   -> artifacts/models/cv/cv_results.json + cv_summary.csv
-python scripts/train_cv.py --folds 4 --epochs 120 --patience 12
+# All training runs of the paper (Git Bash, GPU; about 1.5 h on an 8 GB laptop GPU)
+#   -> artifacts/models/{cv,cv_random,cv_filled,cv_sz24}/
+bash scripts/run_experiments.sh
 
 # Figures + data analyses for the paper (regenerates into the WREN-Journal repo)
 python tools/extended_analysis.py
@@ -122,9 +125,21 @@ python tools/make_figures.py
 ```
 
 `scripts/train_cv.py` evaluates persistence and climatology baselines against the
-resized U-Net–LSTM, the ConvLSTM and the spatiotemporal transformer, with full
-weather + season conditioning, reporting masked MAE/PSNR/SSIM as mean ± std over
-the expanding-window folds.
+U-Net–LSTM, the ConvLSTM, the spatiotemporal transformer and the residual U-Net–LSTM
+(`unet_lstm_res`: predicts the change from the last image and also receives the
+revisit gap), with weather + season conditioning, reporting masked MAE/PSNR/SSIM as
+mean ± std over the expanding-window folds. Options used for the experiments:
+`--split random` (shuffled sample folds, the leaky design), `--loss filled` (no mask
+in the loss), and `--cache/--weather-csv/--station` for the second field.
+`run_experiments.sh` runs all four; the finished results are copied to `results/`.
+
+Each run saves, per fold and model, the full Keras training history (loss and every
+metric per epoch), best epoch, training time and parameter count (`cv_results.json`),
+and the test predictions with dates, weather inputs, revisit gaps and per-sample errors
+(`predictions_fold*.npz`).
+
+**GPU:** the `tf210` env sees the GPU only if its `Library/bin` is on `PATH`
+(`run_experiments.sh` sets it). Without it TensorFlow silently falls back to CPU.
 
 ## Usage
 

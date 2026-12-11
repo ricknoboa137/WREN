@@ -79,9 +79,20 @@ paper/figures/metrics.txt
 !results/**/
 !results/**/*.json
 !results/**/*.csv
+!results/**/*.npz
 
 # --- Final overrides: national boundary for the study-area inset ---
 !data/field/hungary_administrative_boundaries_national_polygon.shp
 !data/field/hungary_administrative_boundaries_national_polygon.shx
 !data/field/hungary_administrative_boundaries_national_polygon.dbf
 !data/field/hungary_administrative_boundaries_national_polygon.prj
+
+# --- Final overrides: second field (SZ-24) and training logs ---
+!data/ndmi/ndmi_sz24.npz
+!data/weather/pusztaszabolcs_weather_daily.csv
+!data/field/SZ_24_EOV.shp
+!data/field/SZ_24_EOV.shx
+!data/field/SZ_24_EOV.dbf
+!data/field/SZ_24_EOV.prj
+!data/field/SZ_24_EOV.cpg
+!results/**/train.log

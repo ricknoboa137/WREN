@@ -1,0 +1,65 @@
+C:\Users\User\anaconda3\envs\tf210\lib\site-packages\requests\__init__.py:86: RequestsDependencyWarning: Unable to find acceptable character detection dependency (chardet or charset_normalizer).
+  warnings.warn(
+2026-12-11 19:40:32.573684: E tensorflow/core/platform/windows/subprocess.cc:287] Call to CreateProcess failed. Error code: 2, command: '"ptxas.exe" "--version"'
+2026-12-11 19:40:32.574684: E tensorflow/core/platform/windows/subprocess.cc:287] Call to CreateProcess failed. Error code: 2, command: '"ptxas.exe" "--version"'
+2026-12-11 19:40:32.574700: W tensorflow/stream_executor/gpu/asm_compiler.cc:80] Couldn't get ptxas version string: INTERNAL: Couldn't invoke ptxas.exe --version
+2026-12-11 19:40:32.576682: E tensorflow/core/platform/windows/subprocess.cc:287] Call to CreateProcess failed. Error code: 2, command: '"ptxas.exe" "C:\Users\User\AppData\Local\Temp\/tempfile-DESKTOP-EIUBHHG-59d4-26456-6626006e8ecf3" "-o" "C:\Users\User\AppData\Local\Temp\/tempfile-DESKTOP-EIUBHHG-59d4-26456-6626006e8f0b3" "-arch=sm_89" "--warn-on-spills"'
+2026-12-11 19:40:32.576834: W tensorflow/stream_executor/gpu/redzone_allocator.cc:314] INTERNAL: Failed to launch ptxas
+Relying on driver to perform ptx compilation. 
+Modify $PATH to customize ptxas location.
+This message will be only logged once.
+WARNING:tensorflow:5 out of the last 5 calls to <function Model.make_predict_function.<locals>.predict_function at 0x0000017500733490> triggered tf.function retracing. Tracing is expensive and the excessive number of tracings could be due to (1) creating @tf.function repeatedly in a loop, (2) passing tensors with different shapes, (3) passing Python objects instead of tensors. For (1), please define your @tf.function outside of the loop. For (2), @tf.function has reduce_retracing=True option that can avoid unnecessary retracing. For (3), please refer to https://www.tensorflow.org/guide/function#controlling_retracing and https://www.tensorflow.org/api_docs/python/tf/function for  more details.
+WARNING:tensorflow:6 out of the last 6 calls to <function Model.make_predict_function.<locals>.predict_function at 0x000001777F8FE290> triggered tf.function retracing. Tracing is expensive and the excessive number of tracings could be due to (1) creating @tf.function repeatedly in a loop, (2) passing tensors with different shapes, (3) passing Python objects instead of tensors. For (1), please define your @tf.function outside of the loop. For (2), @tf.function has reduce_retracing=True option that can avoid unnecessary retracing. For (3), please refer to https://www.tensorflow.org/guide/function#controlling_retracing and https://www.tensorflow.org/api_docs/python/tf/function for  more details.
+266 scenes, 4 folds, seq=3, aux=full+season, split=walk, loss=masked, station=Csolnok
+Conditioned data: X=(106, 3, 128, 112, 1), aux=(106, 6) ['air_temperature', 'relative_humidity', 'soil_moisture', 'soil_temperature', 'doy_sin', 'doy_cos'], y=(106, 128, 112, 1), sample_weights=(106, 128, 112)
+Conditioned data: X=(21, 3, 128, 112, 1), aux=(21, 6) ['air_temperature', 'relative_humidity', 'soil_moisture', 'soil_temperature', 'doy_sin', 'doy_cos'], y=(21, 128, 112, 1), sample_weights=(21, 128, 112)
+Conditioned data: X=(30, 3, 128, 112, 1), aux=(30, 6) ['air_temperature', 'relative_humidity', 'soil_moisture', 'soil_temperature', 'doy_sin', 'doy_cos'], y=(30, 128, 112, 1), sample_weights=(30, 128, 112)
+
+=== FOLD 0  train 2021-02-01..2023-06-26 (106)  val (21)  test 2024-02-13..2024-11-09 (30) ===
+  persistence {'mae': 0.0587, 'psnr': 32.43, 'ssim': 0.7255}  climatology {'mae': 0.2005, 'psnr': 20.48, 'ssim': -0.1752}
+  unet_lstm_v2       params=12,852,025  test={'mae': 0.0747, 'psnr': 29.25, 'ssim': 0.6598}
+  convlstm           params=  232,641  test={'mae': 0.084, 'psnr': 28.59, 'ssim': 0.6174}
+  image_transformer  params=  795,136  test={'mae': 0.1148, 'psnr': 24.53, 'ssim': 0.398}
+  unet_lstm_res      params=12,895,033  test={'mae': 0.0618, 'psnr': 31.49, 'ssim': 0.7185}
+Conditioned data: X=(139, 3, 128, 112, 1), aux=(139, 6) ['air_temperature', 'relative_humidity', 'soil_moisture', 'soil_temperature', 'doy_sin', 'doy_cos'], y=(139, 128, 112, 1), sample_weights=(139, 128, 112)
+Conditioned data: X=(21, 3, 128, 112, 1), aux=(21, 6) ['air_temperature', 'relative_humidity', 'soil_moisture', 'soil_temperature', 'doy_sin', 'doy_cos'], y=(21, 128, 112, 1), sample_weights=(21, 128, 112)
+Conditioned data: X=(30, 3, 128, 112, 1), aux=(30, 6) ['air_temperature', 'relative_humidity', 'soil_moisture', 'soil_temperature', 'doy_sin', 'doy_cos'], y=(30, 128, 112, 1), sample_weights=(30, 128, 112)
+
+=== FOLD 1  train 2021-02-01..2024-05-11 (139)  val (21)  test 2024-12-27..2025-08-14 (30) ===
+  persistence {'mae': 0.0367, 'psnr': 35.65, 'ssim': 0.8675}  climatology {'mae': 0.15, 'psnr': 22.82, 'ssim': 0.1663}
+  unet_lstm_v2       params=12,852,025  test={'mae': 0.044, 'psnr': 32.39, 'ssim': 0.7877}
+  convlstm           params=  232,641  test={'mae': 0.1537, 'psnr': 21.06, 'ssim': 0.1923}
+  image_transformer  params=  795,136  test={'mae': 0.0768, 'psnr': 27.18, 'ssim': 0.5167}
+  unet_lstm_res      params=12,895,033  test={'mae': 0.0435, 'psnr': 33.63, 'ssim': 0.8608}
+Conditioned data: X=(172, 3, 128, 112, 1), aux=(172, 6) ['air_temperature', 'relative_humidity', 'soil_moisture', 'soil_temperature', 'doy_sin', 'doy_cos'], y=(172, 128, 112, 1), sample_weights=(172, 128, 112)
+Conditioned data: X=(21, 3, 128, 112, 1), aux=(21, 6) ['air_temperature', 'relative_humidity', 'soil_moisture', 'soil_temperature', 'doy_sin', 'doy_cos'], y=(21, 128, 112, 1), sample_weights=(21, 128, 112)
+Conditioned data: X=(30, 3, 128, 112, 1), aux=(30, 6) ['air_temperature', 'relative_humidity', 'soil_moisture', 'soil_temperature', 'doy_sin', 'doy_cos'], y=(30, 128, 112, 1), sample_weights=(30, 128, 112)
+
+=== FOLD 2  train 2021-02-01..2025-04-11 (172)  val (21)  test 2025-08-16..2026-06-19 (30) ===
+  persistence {'mae': 0.0547, 'psnr': 33.33, 'ssim': 0.7928}  climatology {'mae': 0.1744, 'psnr': 22.72, 'ssim': 0.2215}
+  unet_lstm_v2       params=12,852,025  test={'mae': 0.0697, 'psnr': 29.87, 'ssim': 0.7427}
+  convlstm           params=  232,641  test={'mae': 0.0736, 'psnr': 29.14, 'ssim': 0.7309}
+  image_transformer  params=  795,136  test={'mae': 0.1196, 'psnr': 24.01, 'ssim': 0.4613}
+  unet_lstm_res      params=12,895,033  test={'mae': 0.0597, 'psnr': 31.95, 'ssim': 0.7871}
+Conditioned data: X=(205, 3, 128, 112, 1), aux=(205, 6) ['air_temperature', 'relative_humidity', 'soil_moisture', 'soil_temperature', 'doy_sin', 'doy_cos'], y=(205, 128, 112, 1), sample_weights=(205, 128, 112)
+Conditioned data: X=(21, 3, 128, 112, 1), aux=(21, 6) ['air_temperature', 'relative_humidity', 'soil_moisture', 'soil_temperature', 'doy_sin', 'doy_cos'], y=(21, 128, 112, 1), sample_weights=(21, 128, 112)
+Conditioned data: X=(31, 3, 128, 112, 1), aux=(31, 6) ['air_temperature', 'relative_humidity', 'soil_moisture', 'soil_temperature', 'doy_sin', 'doy_cos'], y=(31, 128, 112, 1), sample_weights=(31, 128, 112)
+
+=== FOLD 3  train 2021-02-01..2025-10-20 (205)  val (21)  test 2026-06-25..2026-11-24 (31) ===
+  persistence {'mae': 0.0223, 'psnr': 39.52, 'ssim': 0.8924}  climatology {'mae': 0.153, 'psnr': 22.25, 'ssim': -0.4896}
+  unet_lstm_v2       params=12,852,025  test={'mae': 0.0364, 'psnr': 34.2, 'ssim': 0.762}
+  convlstm           params=  232,641  test={'mae': 0.1584, 'psnr': 23.33, 'ssim': -0.1467}
+  image_transformer  params=  795,136  test={'mae': 0.0712, 'psnr': 27.93, 'ssim': 0.4401}
+  unet_lstm_res      params=12,895,033  test={'mae': 0.0275, 'psnr': 37.26, 'ssim': 0.856}
+
+================ WALK-FORWARD CV SUMMARY (mean +/- std over folds) ================
+model                           MAE             PSNR             SSIM
+persistence         0.0431+-0.0146    35.23+-2.74     0.8195+-0.0655 
+climatology         0.1695+-0.0202    22.07+-0.94    -0.0692+-0.2863 
+unet_lstm_v2        0.0562+-0.0163    31.43+-1.99     0.7380+-0.0479 
+convlstm            0.1174+-0.0388    25.53+-3.44     0.3485+-0.3493 
+image_transformer   0.0956+-0.0218    25.91+-1.67     0.4540+-0.0428 
+unet_lstm_res       0.0481+-0.0139    33.58+-2.27     0.8056+-0.0581 
+
+Saved -> artifacts/models/cv
+DONE

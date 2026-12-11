@@ -11,6 +11,9 @@ data/
   weather/csolnok_weather_daily.csv   # daily station record for the field
   field/Hatar_73_tomb.{shp,shx,dbf}   # field boundary polygon (EOV)
   field/hungary_administrative_boundaries_national_polygon.*   # national boundary, study-area inset only
+  ndmi/ndmi_sz24.npz             # second field (SZ-24): 274 NDMI scenes
+  weather/pusztaszabolcs_weather_daily.csv   # station nearest to SZ-24
+  field/SZ_24_EOV.*              # SZ-24 boundary polygon (EOV)
 ```
 
 All of these are referenced by default in `wren/config.py`, so a fresh checkout
@@ -78,6 +81,26 @@ The 53 ha field boundary near Csolnok, Hungary, as an ESRI shapefile in EOV
 The national boundary of Hungary, used only to draw the location inset of the
 study-area figure (`tools/extended_analysis.py`). It must sit next to the field
 shapefile.
+
+## Second field: SZ-24 (Seregélyes)
+
+`field/SZ_24_EOV.*` is the 36.9 ha boundary of field SZ-24 near Seregélyes, 65 km
+south of the Csolnok field, in EOV with a `.prj`. All 274 scenes (2021-01-09 to
+2026-11-24) come from the Microsoft Planetary Computer with the same rules as the
+later Csolnok scenes (scene cloud < 20%, field at least 80% clear by SCL, BOA offset
+removed), so the record is Level-2A only. Regenerate with:
+
+```bash
+python scripts/download_ndmi.py --shapefile data/field/SZ_24_EOV.shp \
+    --existing <empty folder> --out <raw folder> --start 2021-01-01 --end 2026-12-10
+python scripts/preprocess.py --ndmi-folder <raw folder> \
+    --shapefile data/field/SZ_24_EOV.shp --out data/ndmi/ndmi_sz24.npz
+```
+
+`weather/pusztaszabolcs_weather_daily.csv` is the Pusztaszabolcs station of the same
+drought-monitoring network, the nearest one to SZ-24 (15.3 km), 2020-10-29 to
+2026-12-10. Regenerate with `scripts/download_weather.py --station Pusztaszabolcs
+--fromdate 2020-10-01 --csv <new csv with the header row>`.
 
 ## Licensing / provenance
 

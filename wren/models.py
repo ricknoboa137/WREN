@@ -98,7 +98,7 @@ def build_unet_lstm_v2(input_shape: Tuple[int, int, int, int],
                        num_output_channels: int = 1, aux_dim: int = 0,
                        base_filters: int = 48, reduce_channels: int = 24,
                        lstm_units: int = 96, bottleneck_channels: int = 48,
-                       dropout: float = 0.1) -> Model:
+                       dropout: float = 0.1, residual: bool = False) -> Model:
     """Resized U-Net-LSTM that is an order of magnitude smaller than v1.
 
     The original :func:`build_unet_lstm` runs the LSTM over the *flattened*
@@ -108,6 +108,10 @@ def build_unet_lstm_v2(input_shape: Tuple[int, int, int, int],
     so the LSTM sees a far smaller vector. Same U-Net skip structure and output,
     plus dropout for regularisation. ``input_shape`` = ``(seq, H, W, C_in)``;
     with ``aux_dim > 0`` it takes a second weather/season input.
+
+    With ``residual=True`` the network predicts the *change* from the last input
+    image: the output is ``last image + correction``, and the correction layer
+    starts at zero, so the untrained model is exactly persistence.
     """
     inputs = Input(shape=input_shape)
     conv1 = TimeDistributed(Conv2D(base_filters, 3, activation="relu", padding="same"))(inputs)
@@ -138,10 +142,16 @@ def build_unet_lstm_v2(input_shape: Tuple[int, int, int, int],
     conv3 = Conv2D(base_filters, 3, activation="relu", padding="same")(Concatenate()([up1, conv2_skip]))
     up2 = UpSampling2D((2, 2))(conv3)
     conv4 = Conv2D(base_filters // 2, 3, activation="relu", padding="same")(Concatenate()([up2, conv1_skip]))
-    outputs = Conv2D(num_output_channels, 1, activation="linear")(conv4)
+    if residual:
+        delta = Conv2D(num_output_channels, 1, activation="linear",
+                       kernel_initializer="zeros", bias_initializer="zeros")(conv4)
+        last_img = Lambda(lambda x: x[:, -1, ..., :num_output_channels])(inputs)
+        outputs = layers.Add()([last_img, delta])
+    else:
+        outputs = Conv2D(num_output_channels, 1, activation="linear")(conv4)
 
     model_inputs = [inputs, aux_inputs] if aux_dim > 0 else inputs
-    return Model(model_inputs, outputs, name="unet_lstm_v2")
+    return Model(model_inputs, outputs, name="unet_lstm_res" if residual else "unet_lstm_v2")
 
 
 # --- ConvLSTM forecaster (new) ------------------------------------------------
