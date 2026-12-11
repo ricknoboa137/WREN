@@ -100,8 +100,12 @@ def climatology_predict(y_train, n):
     return np.repeat(clim, n, axis=0)
 
 
-def build_segment(items_seg, daily, station_name, sequence_length, weather_cols):
-    """Conditioned sequences for one chronological segment (no cross-segment leak)."""
+def build_segment(items_seg, daily, station_name, sequence_length, weather_cols, impute=True):
+    """Conditioned sequences for one chronological segment (no cross-segment leak).
+
+    With ``impute=False`` missing weather readings stay NaN, so the caller can fill
+    every segment with the mean of the training segment.
+    """
     return datasets.make_conditioned_sequences(
         items_seg, daily, station_name,
-        sequence_length=sequence_length, weather_cols=weather_cols)
+        sequence_length=sequence_length, weather_cols=weather_cols, impute=impute)

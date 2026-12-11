@@ -63,7 +63,8 @@ def make_ndmi_sequences(ndmi_items: List[Dict], sequence_length: int = 3
 def make_conditioned_sequences(
         items: List[Dict], daily, station_name: str, sequence_length: int = 3,
         weather_cols: Sequence[str] = ("air_temperature", "relative_humidity",
-                                       "soil_moisture", "soil_temperature")
+                                       "soil_moisture", "soil_temperature"),
+        impute: bool = True
         ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, List[str]]:
     """Build inputs for the *conditioned* NDMI forecaster.
 
@@ -109,6 +110,8 @@ def make_conditioned_sequences(
     w = np.asarray(w, dtype="float32")
     aux = np.asarray(aux, dtype="float32")
 
+    if not impute:                       # caller imputes (e.g. with the training mean)
+        return X, aux, y, w, aux_names
     # Mean-impute any missing aux readings (per column).
     col_mean = np.nanmean(aux, axis=0)
     col_mean = np.where(np.isnan(col_mean), 0.0, col_mean)

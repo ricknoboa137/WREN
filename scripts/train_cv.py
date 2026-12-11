@@ -24,6 +24,8 @@ Usage (project env with tensorflow):
 Experiments of the paper (defaults reproduce the main walk-forward run):
     --split random       shuffle the pooled samples into folds instead (leaky split)
     --loss filled        train on every pixel, no mask in the loss
+    --no-weather         auxiliary input = season only (ablation of the weather)
+    --models unet_lstm_res_nogap   residual model without the revisit-gap input
     --models unet_lstm_res   residual U-Net-LSTM (predicts the change from the
                              last image) with the revisit gap as an extra input
     --cache/--weather-csv/--station   another field (e.g. SZ-24)
@@ -60,6 +62,8 @@ def load_items(npz_path):
 
 
 def build_model(name, in_shape, aux_dim):
+    if name == "unet_lstm_res_nogap":
+        return models.build_unet_lstm_v2(in_shape, 1, aux_dim, residual=True)
     if name == "unet_lstm_res":
         return models.build_unet_lstm_v2(in_shape, 1, aux_dim + 1, residual=True)
     if name == "unet_lstm_v2":
@@ -107,6 +111,7 @@ def main():
     ap.add_argument("--split", choices=["walk", "random"], default="walk")
     ap.add_argument("--loss", choices=["masked", "filled"], default="masked")
     ap.add_argument("--seed", type=int, default=None)
+    ap.add_argument("--no-weather", action="store_true")
     ap.add_argument("--folds", type=int, default=4)
     ap.add_argument("--val-items", type=int, default=24)
     ap.add_argument("--initial-frac", type=float, default=0.5)
@@ -134,7 +139,7 @@ def main():
           f"split={args.split}, loss={args.loss}, station={args.station}")
     if args.split == "random":
         # Pool every sequence of the record, then shuffle samples into folds.
-        Xa, aa, ya, wa, _ = ev.build_segment(items, daily, args.station, args.seq, FULL_WEATHER)
+        Xa, aa, ya, wa, _ = ev.build_segment(items, daily, args.station, args.seq, FULL_WEATHER, impute=False)
         ga = gap_feature(items, args.seq)
         da = [f"{it['year']}-{it['month']:02d}-{it['day']:02d}" for it in items[args.seq:]]
         val_n = len(ev.build_segment(items[folds[0]["val"][0]:folds[0]["val"][1]], daily,
@@ -157,14 +162,22 @@ def main():
             tr_items = items[fr["train"][0]:fr["train"][1]]
             va_items = items[fr["val"][0]:fr["val"][1]]
             te_items = items[fr["test"][0]:fr["test"][1]]
-            Xtr, atr, ytr, wtr, aux_names = ev.build_segment(tr_items, daily, args.station, args.seq, FULL_WEATHER)
-            Xva, ava, yva, wva, _ = ev.build_segment(va_items, daily, args.station, args.seq, FULL_WEATHER)
-            Xte, ate, yte, wte, _ = ev.build_segment(te_items, daily, args.station, args.seq, FULL_WEATHER)
+            Xtr, atr, ytr, wtr, aux_names = ev.build_segment(tr_items, daily, args.station, args.seq, FULL_WEATHER, impute=False)
+            Xva, ava, yva, wva, _ = ev.build_segment(va_items, daily, args.station, args.seq, FULL_WEATHER, impute=False)
+            Xte, ate, yte, wte, _ = ev.build_segment(te_items, daily, args.station, args.seq, FULL_WEATHER, impute=False)
             gtr, gva, gte = (gap_feature(s, args.seq) for s in (tr_items, va_items, te_items))
             te_dates = [f"{it['year']}-{it['month']:02d}-{it['day']:02d}" for it in te_items[args.seq:]]
             rec = {"fold": fi, "train": dr(tr_items), "val": dr(va_items), "test": dr(te_items)}
+        # Missing weather readings: the mean of the training samples, for every segment.
+        missing = {k: int(np.isnan(a).any(axis=1).sum()) for k, a in (("train", atr), ("val", ava), ("test", ate))}
+        fill = np.nan_to_num(np.nanmean(atr, axis=0), nan=0.0)
+        atr, ava, ate = (np.where(np.isnan(a), fill, a).astype("float32") for a in (atr, ava, ate))
+        if args.no_weather:                     # season only (the last two columns)
+            atr, ava, ate = atr[:, -2:], ava[:, -2:], ate[:, -2:]
+            aux_names = list(aux_names)[-2:]
         aux_dim = atr.shape[1]
-        rec.update({"sizes": {"train": len(Xtr), "val": len(Xva), "test": len(Xte)}, "metrics": {}})
+        rec.update({"sizes": {"train": len(Xtr), "val": len(Xva), "test": len(Xte)}, "metrics": {},
+                    "samples_with_missing_weather": missing})
         print(f"\n=== FOLD {fi}  train {rec['train']} ({len(Xtr)})  val ({len(Xva)})  test {rec['test']} ({len(Xte)}) ===")
         assert len(te_dates) == len(yte), (len(te_dates), len(yte))
         preds = {"y": yte[..., 0].astype("float16"), "w": wte.astype(bool),
@@ -180,6 +193,12 @@ def main():
             tf.keras.backend.clear_session()
             model = models.compile_unet_lstm(build_model(name, Xtr.shape[1:], aux_dim))
             use_gap = name == "unet_lstm_res"
+            init_w = model.get_weights()
+            init_val = None
+            if name.startswith("unet_lstm_res"):      # the untrained residual model is persistence
+                a_va0 = np.concatenate([ava, gva], axis=1) if use_gap else ava
+                init_val = float(model.evaluate([Xva, a_va0], yva, sample_weight=(wva if args.loss == "masked" else np.ones_like(wva)),
+                                                verbose=0, return_dict=True)["loss"])
             a_tr, a_va, a_te = ((np.concatenate([a, g], axis=1) if use_gap else a)
                                 for a, g in ((atr, gtr), (ava, gva), (ate, gte)))
             # masked: loss only on in-field pixels; filled: every pixel of the window counts
@@ -190,6 +209,9 @@ def main():
                       epochs=args.epochs, batch_size=args.batch, verbose=0,
                       callbacks=[EarlyStopping(monitor="val_loss", patience=args.patience,
                                                restore_best_weights=True)])
+            kept_init = init_val is not None and init_val <= float(np.min(hist.history["val_loss"]))
+            if kept_init:                             # no epoch beat the start: keep persistence
+                model.set_weights(init_w)
             pte = model.predict([Xte, a_te], verbose=0)
             m = ev.masked_metrics(yte, pte, wte)
             rec["metrics"][name] = m
@@ -200,7 +222,8 @@ def main():
             rec.setdefault("training", {})[name] = {
                 "params": int(model.count_params()), "epochs_run": len(h["loss"]),
                 "best_epoch": int(np.argmin(h["val_loss"])) + 1,
-                "best_val_loss": float(np.min(h["val_loss"])), "seconds": round(time.time() - t0, 1)}
+                "best_val_loss": float(np.min(h["val_loss"])), "seconds": round(time.time() - t0, 1),
+                "init_val_loss": init_val, "kept_init": bool(kept_init)}
             print(f"  {name:18s} params={model.count_params():>9,}  test={m}")
         np.savez_compressed(os.path.join(args.out, f"predictions_fold{fi + 1}.npz"), **preds)
         per_fold.append(rec)
@@ -215,7 +238,7 @@ def main():
             summary[name][metric] = {"mean": mu, "std": sd}
 
     results = {"n_scenes": len(items), "folds": args.folds, "seq": args.seq,
-               "split": args.split, "loss": args.loss, "station": args.station, "cache": os.path.basename(args.cache),
+               "split": args.split, "loss": args.loss, "seed": args.seed, "no_weather": bool(args.no_weather), "station": args.station, "cache": os.path.basename(args.cache),
                "aux_names": aux_names, "per_fold": per_fold, "summary": summary}
     with open(os.path.join(args.out, "cv_results.json"), "w") as fh:
         json.dump(results, fh, indent=2)

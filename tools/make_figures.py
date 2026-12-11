@@ -268,8 +268,9 @@ def fig_arch_unet():
     _arrow(ax, (3.15, y + h), (9.35, y + h), style="->", color="#888", rad=-0.32)
     ax.text(6.2, 3.95, "skip connections (last input frame)", color="#888", fontsize=8, ha="center")
     # aux conditioning
-    _box(ax, (4.4, 0.35), 1.6, 0.85, "aux vector\n(weather+DOY)", io)
-    _arrow(ax, (5.2, 1.2), (5.2, y), color="#b5651d")
+    _box(ax, (6.3, 0.35), 1.8, 0.85, "aux vector\n(weather+DOY)", io)
+    _arrow(ax, (7.2, 1.2), (7.2, y), color="#b5651d")
+    ax.text(7.25, 1.5, "concat", color="#b5651d", fontsize=7)
     ax.set_title("U-Net–LSTM forecaster", fontsize=11)
     save(fig, "fig_arch_unet.pdf")
 
@@ -368,7 +369,6 @@ def main():
     fig_soil_scatter(items, daily, cfg, cols)
     fig_forecast_bar()
     fig_experiments()
-    fig_learning_curves()
     fig_arch_unet()
     fig_arch_transformer()
     cv_figures()
