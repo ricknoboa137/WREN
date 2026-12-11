@@ -115,10 +115,11 @@ def main():
     hu_path = os.path.join(os.path.dirname(cfg.paths.shapefile),
                            "hungary_administrative_boundaries_national_polygon.shp")
     fig, ax = plt.subplots(1, 2, figsize=(10, 4.2), gridspec_kw={"width_ratios": [1, 1.25]})
-    if os.path.exists(hu_path):
-        hu = gpd.read_file(hu_path)
-        hu = hu.to_crs("EPSG:23700") if hu.crs is not None else hu.set_crs("EPSG:4326").to_crs("EPSG:23700")
-        hu.boundary.plot(ax=ax[0], color="k", lw=0.8)
+    if not os.path.exists(hu_path):
+        raise FileNotFoundError(f"national boundary for the study-area inset not found: {hu_path}")
+    hu = gpd.read_file(hu_path)
+    hu = hu.to_crs("EPSG:23700") if hu.crs is not None else hu.set_crs("EPSG:4326").to_crs("EPSG:23700")
+    hu.boundary.plot(ax=ax[0], color="k", lw=0.8)
     ax[0].plot(geom.centroid.x, geom.centroid.y, marker="*", color="#d62728", ms=14)
     ax[0].set_title("Location in Hungary", fontsize=10); ax[0].set_xticks([]); ax[0].set_yticks([])
     ax[0].set_aspect("equal")

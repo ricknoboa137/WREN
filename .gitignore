@@ -79,3 +79,9 @@ paper/figures/metrics.txt
 !results/**/
 !results/**/*.json
 !results/**/*.csv
+
+# --- Final overrides: national boundary for the study-area inset ---
+!data/field/hungary_administrative_boundaries_national_polygon.shp
+!data/field/hungary_administrative_boundaries_national_polygon.shx
+!data/field/hungary_administrative_boundaries_national_polygon.dbf
+!data/field/hungary_administrative_boundaries_national_polygon.prj

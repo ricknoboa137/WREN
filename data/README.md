@@ -10,6 +10,7 @@ data/
   ndmi/ndmi_266.npz              # 266 field-cropped NDMI scenes (model input)
   weather/csolnok_weather_daily.csv   # daily station record for the field
   field/Hatar_73_tomb.{shp,shx,dbf}   # field boundary polygon (EOV)
+  field/hungary_administrative_boundaries_national_polygon.*   # national boundary, study-area inset only
 ```
 
 All of these are referenced by default in `wren/config.py`, so a fresh checkout
@@ -64,6 +65,12 @@ python scripts/download_weather.py --station Csolnok --todate 2026-12-31 \
 The 53 ha field boundary near Csolnok, Hungary, as an ESRI shapefile in EOV
 (EPSG:23700). The `.prj` is absent by design; the code assigns the CRS
 (`wren.preprocessing.load_field`).
+
+## `field/hungary_administrative_boundaries_national_polygon.*`
+
+The national boundary of Hungary, used only to draw the location inset of the
+study-area figure (`tools/extended_analysis.py`). It must sit next to the field
+shapefile.
 
 ## Licensing / provenance
 
