@@ -29,7 +29,9 @@ by `scripts/preprocess.py`. Arrays:
 
 Scenes span **2021-02-01 → 2026-11-24**. Grid: Hungarian EOV (EPSG:23700), 10 m.
 
-- 2021-02-01 → 2024-11-09: 166 scenes from the original NDMI series of the project,
+- 2021-02-01 → 2024-11-09: 166 NDMI GeoTIFFs downloaded as-is from the Hungarian FIR
+  portal (https://fir.gov.hu, Copernicus Sentinel-2 data), scene cloud cover < 20 % and
+  manually kept where the field is visible;
   91 at Level-1C (TOA) and 75 at Level-2A (BOA).
 - 2024-11-11 onward: 100 scenes of Sentinel-2 L2A via Microsoft Planetary Computer
   (`scripts/download_ndmi.py`), scene cloud cover < 20 % with the field itself ≥ 80 %
