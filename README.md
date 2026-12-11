@@ -45,6 +45,7 @@ scripts/download_weather.py  # extend the soil/weather series from the aszalymon
 notebooks/WREN_pipeline.ipynb   # clean end-to-end driver
 tools/make_figures.py     # draws the figures of the paper (manuscript: repo WREN-Journal)
 tools/extended_analysis.py  # data analyses and reference forecasts of the paper (no training)
+tools/fig_windowing.py    # figure of the sample windowing and the walk-forward folds
 config.example.yaml       # copy to config.yaml and set your paths
 ```
 
@@ -118,6 +119,7 @@ python scripts/train_cv.py --folds 4 --epochs 120 --patience 12
 
 # Figures + data analyses for the paper (regenerates into the WREN-Journal repo)
 python tools/extended_analysis.py
+python tools/fig_windowing.py
 python tools/make_figures.py
 ```
 
