@@ -172,24 +172,34 @@ def fig_experiments():
     learned = ["unet_lstm_v2", "convlstm", "image_transformer"]
     fig, ax = plt.subplots(1, 3, figsize=(13, 3.9))
 
-    walk, rand, filled = _summary("cv"), _summary("cv_random"), _summary("cv_filled")
-    x = np.arange(len(learned) + 1); wd = 0.38
-    models_a = learned + ["unet_lstm_res"]
+    runs = {"A": ("cv", "cv_random", "cv_filled"), "B": ("cv_sz24", "cv_sz24_random", "cv_sz24_filled")}
+    S = {f: tuple(_summary(r) for r in rs) for f, rs in runs.items()}
     rel = lambda s, m: float(s[m]["MAE_mean"]) / float(s["persistence"]["MAE_mean"])
-    ax[0].bar(x - wd / 2, [rel(rand, m) for m in models_a], wd, color="#bbbbbb", label="Random split")
-    ax[0].bar(x + wd / 2, [rel(walk, m) for m in models_a], wd, color="#1f77b4", label="Walk-forward")
+    wd = 0.2
+    models_a = learned + ["unet_lstm_res"]
+    x = np.arange(len(models_a))
+    bars_a = [("A", 1, "#9ecae1", "Field A, random"), ("A", 0, "#1f77b4", "Field A, walk-forward"),
+              ("B", 1, "#fdd0a2", "Field B, random"), ("B", 0, "#e6550d", "Field B, walk-forward")]
+    for i, (f, k, col, lab) in enumerate(bars_a):
+        ax[0].bar(x + (i - 1.5) * wd, [rel(S[f][k], m) for m in models_a], wd, color=col, label=lab)
     ax[0].axhline(1.0, color="k", lw=1, ls="--")
     ax[0].set_xticks(x); ax[0].set_xticklabels([LABELS[m] for m in models_a], fontsize=8)
-    ax[0].set_ylabel("MAE / persistence MAE"); ax[0].legend(fontsize=8)
+    ax[0].set_ylabel("MAE / persistence MAE"); ax[0].legend(fontsize=7)
     ax[0].set_title("(a) Evaluation split", fontsize=10)
 
     x = np.arange(len(learned))
-    for off, s, col, lab in [(-wd / 2, walk, "#1f77b4", "Masked loss"), (wd / 2, filled, "#bbbbbb", "Filled loss")]:
-        ax[1].bar(x + off, [float(s[m]["MAE_mean"]) for m in learned], wd,
-                  yerr=[float(s[m]["MAE_std"]) for m in learned], capsize=3, color=col, label=lab)
-    ax[1].axhline(float(walk["persistence"]["MAE_mean"]), color="k", lw=1, ls="--", label="Persistence")
+    bars_b = [("A", 0, "#1f77b4", "Field A, masked loss"), ("A", 2, "#9ecae1", "Field A, filled loss"),
+              ("B", 0, "#e6550d", "Field B, masked loss"), ("B", 2, "#fdd0a2", "Field B, filled loss")]
+    for i, (f, k, col, lab) in enumerate(bars_b):
+        s = S[f][k]
+        ax[1].bar(x + (i - 1.5) * wd, [float(s[m]["MAE_mean"]) for m in learned], wd,
+                  yerr=[float(s[m]["MAE_std"]) for m in learned], capsize=2, color=col, label=lab,
+                  error_kw=dict(lw=0.8))
+    for f, ls in (("A", "--"), ("B", ":")):
+        ax[1].axhline(float(S[f][0]["persistence"]["MAE_mean"]), color="k", lw=1, ls=ls,
+                      label=f"Persistence, field {f}")
     ax[1].set_xticks(x); ax[1].set_xticklabels([LABELS[m] for m in learned], fontsize=8)
-    ax[1].set_ylabel("Masked MAE (walk-forward)"); ax[1].legend(fontsize=8)
+    ax[1].set_ylabel("Masked MAE (walk-forward)"); ax[1].legend(fontsize=7)
     ax[1].set_title("(b) Loss during training", fontsize=10)
 
     bins = [(0, 5), (6, 10), (11, 20), (21, 999)]
@@ -197,7 +207,7 @@ def fig_experiments():
     for run, ls, field in [("cv", "-", "A"), ("cv_sz24", "--", "B")]:
         zs = [np.load(os.path.join(RESULTS_DIR, run, f"predictions_fold{k}.npz")) for k in range(1, 5)]
         g = np.concatenate([z["gap_days"] for z in zs])
-        for key, col in [("mae_persistence", COLORS["persistence"]), ("mae_unet_lstm_res", COLORS["unet_lstm_res"])]:
+        for key, col in [("mae_persistence", COLORS["persistence"]), ("mae_unet_lstm_res", "#2ca02c")]:
             e = np.concatenate([z[key] for z in zs])
             ax[2].plot(names, [e[(g >= lo) & (g <= hi)].mean() for lo, hi in bins], ls, marker="o", color=col,
                        label=f"{'Persistence' if key == 'mae_persistence' else 'Residual U-Net–LSTM'}, field {field}")

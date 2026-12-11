@@ -9,6 +9,8 @@ Each folder is one run of `scripts/train_cv.py` (see `scripts/run_experiments.sh
 | `cv_random/` | A | shuffled sample folds (leaky) | random vs walk-forward split |
 | `cv_filled/` | A | walk-forward, loss over the whole window | mask in training |
 | `cv_sz24/` | B (SZ-24, 274 scenes) | walk-forward, masked loss | main table, second field |
+| `cv_sz24_random/` | B | shuffled sample folds (leaky) | random vs walk-forward split |
+| `cv_sz24_filled/` | B | walk-forward, loss over the whole window | mask in training |
 
 Files in each folder:
 

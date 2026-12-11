@@ -19,4 +19,10 @@ $PY scripts/train_cv.py $COMMON --models unet_lstm_v2,convlstm,image_transformer
 $PY scripts/train_cv.py $COMMON --models $ALL --cache data/ndmi/ndmi_sz24.npz \
     --weather-csv data/weather/pusztaszabolcs_weather_daily.csv --station Pusztaszabolcs \
     --out artifacts/models/cv_sz24 > artifacts/models/cv_sz24.log 2>&1
-echo ALL DONE
+echo FIELD A AND MAIN RUNS DONE
+
+# 5-6. The two evaluation-design experiments on the second field
+SZ="--cache data/ndmi/ndmi_sz24.npz --weather-csv data/weather/pusztaszabolcs_weather_daily.csv --station Pusztaszabolcs"
+$PY scripts/train_cv.py $COMMON --models $ALL --split random $SZ --out artifacts/models/cv_sz24_random > artifacts/models/cv_sz24_random.log 2>&1
+$PY scripts/train_cv.py $COMMON --models unet_lstm_v2,convlstm,image_transformer --loss filled $SZ --out artifacts/models/cv_sz24_filled > artifacts/models/cv_sz24_filled.log 2>&1
+echo FIELD B EXPERIMENTS DONE
