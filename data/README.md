@@ -22,14 +22,19 @@ The cropped-to-field NDMI stack, i.e. the exact input to the forecasters, cached
 by `scripts/preprocess.py`. Arrays:
 
 - `ndmi` — `(266, 128, 112)` float32. NDMI = (B08 − B11)/(B08 + B11) on Sentinel-2
-  L2A BOA reflectance; pixels outside the field polygon are `NaN` (the explicit
+  reflectance (see the processing levels below); pixels outside the field polygon are `NaN` (the explicit
   null that the project is built around). Range elsewhere is [−1, 1].
 - `valid_mask` — `(266, 128, 112)` bool. True for in-field pixels.
 - `dates` — `(266, 3)` int `(year, month, day)`, chronological.
 
-Scenes span **2021-02-01 → 2026-11-24**, scene cloud cover < 20 % with the field
-itself ≥ 80 % clear (Scene Classification Layer). Grid: Hungarian EOV
-(EPSG:23700), 10 m. Source: Sentinel-2 L2A via Microsoft Planetary Computer.
+Scenes span **2021-02-01 → 2026-11-24**. Grid: Hungarian EOV (EPSG:23700), 10 m.
+
+- 2021-02-01 → 2024-11-09: 166 scenes from the original NDMI series of the project,
+  91 at Level-1C (TOA) and 75 at Level-2A (BOA).
+- 2024-11-11 onward: 100 scenes of Sentinel-2 L2A via Microsoft Planetary Computer
+  (`scripts/download_ndmi.py`), scene cloud cover < 20 % with the field itself ≥ 80 %
+  clear (Scene Classification Layer); the BOA offset of processing baseline 04.00 is
+  read from each product's metadata and removed.
 Regenerate / extend with:
 
 ```bash
