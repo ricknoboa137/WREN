@@ -100,7 +100,7 @@ regenerate the raw inputs.
 
 | File | What | Size |
 |------|------|------|
-| `data/ndmi/ndmi_266.npz` | 266 field-cropped NDMI scenes (2021–2026), the model input | 5 MB |
+| `data/ndmi/ndmi_csolnok_l2a.npz` | field A: 251 field-cropped Sentinel-2 L2A NDMI scenes (2021–2026), the model input | 5 MB |
 | `data/weather/csolnok_weather_daily.csv` | daily station record (air/soil temp, humidity, soil moisture) | 0.4 MB |
 | `data/field/Hatar_73_tomb.*` | field boundary polygon (EOV / EPSG:23700) | <2 KB |
 | `data/ndmi/ndmi_sz24.npz` | second field (SZ-24, Seregélyes): 274 NDMI scenes, Level-2A only | 4 MB |
@@ -154,7 +154,7 @@ and the test predictions with dates, weather inputs, revisit gaps and per-sample
 
 ```bash
 # 1) (optional) re-cache the cropped-to-field NDMI stack from raw GeoTIFFs
-python scripts/preprocess.py --out data/ndmi/ndmi_266.npz
+python scripts/preprocess.py --out data/ndmi/ndmi_csolnok_l2a.npz
 
 # 2) open the pipeline notebook and run top to bottom
 jupyter notebook notebooks/WREN_pipeline.ipynb

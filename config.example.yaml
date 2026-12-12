@@ -5,13 +5,13 @@
 
 paths:
   # Cached, field-cropped NDMI stack -- the model input (see data/README.md).
-  ndmi_cache: "data/ndmi/ndmi_266.npz"
+  ndmi_cache: "data/ndmi/ndmi_csolnok_l2a.npz"
   # Field-of-interest boundary shapefile (EOV / EPSG:23700).
   shapefile: "data/field/Hatar_73_tomb.shp"
   # Daily weather/soil CSV for the station.
   weather_csv: "data/weather/csolnok_weather_daily.csv"
   # Raw Sentinel-2 GeoTIFF folder -- external, only for preprocess/download.
-  ndmi_folder: "C:/Users/User/Documents/Projects/LandCoverNDMI/NDMI_CSOLNOK"
+  ndmi_folder: "C:/Users/User/Documents/Projects/LandCoverNDMI/NDMI_CSOLNOK_L2A"
   # Output locations (created automatically; git-ignored).
   cache_dir: "artifacts/cache"
   model_dir: "artifacts/models"

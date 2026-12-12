@@ -1,5 +1,5 @@
 model,MAE,PSNR,SSIM,MAE_sd_folds
-unet_lstm_v2,0.0714,30.595,0.6888,0.0048
-convlstm,0.0774,29.36,0.6312,0.0062
-image_transformer,0.0953,26.7675,0.5194,0.0103
-unet_lstm_res,0.0684,31.635,0.7011,0.0037
+unet_lstm_v2,0.0533,32.6225,0.7658,0.0085
+convlstm,0.0604,30.9025,0.7074,0.013
+image_transformer,0.0817,27.9175,0.5693,0.0122
+unet_lstm_res,0.0516,33.405,0.7726,0.0076

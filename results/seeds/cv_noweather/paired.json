@@ -1,149 +1,149 @@
 {
   "order_share": {
-    "unet_lstm_v2<unet_lstm_res": 0.0
+    "unet_lstm_v2<unet_lstm_res": 0.2
   },
   "paired_vs_persistence": {
     "unet_lstm_v2": {
       "all": {
-        "n": 121,
-        "model": 0.054,
-        "persistence": 0.0429,
-        "p": 3.85e-08,
-        "share_better": 0.281,
-        "p_hac": 1.73e-05,
-        "lag1_autocorr_diff": 0.2405
+        "n": 114,
+        "model": 0.0488,
+        "persistence": 0.0392,
+        "p": 5.64e-07,
+        "share_better": 0.2632,
+        "p_hac": 0.000718,
+        "lag1_autocorr_diff": 0.0307
       },
       "le5": {
         "n": 71,
-        "model": 0.0384,
-        "persistence": 0.0235,
-        "p": 7.41e-09
+        "model": 0.0391,
+        "persistence": 0.0247,
+        "p": 3.11e-08
       },
       "6to10": {
-        "n": 21,
-        "model": 0.0662,
-        "persistence": 0.0517,
-        "p": 0.0421
+        "n": 22,
+        "model": 0.055,
+        "persistence": 0.0412,
+        "p": 0.0462
       },
       "gt10": {
-        "n": 29,
-        "model": 0.0833,
-        "persistence": 0.0841,
-        "p": 0.766
+        "n": 21,
+        "model": 0.0753,
+        "persistence": 0.0863,
+        "p": 0.759
       },
       "ensemble_all": {
-        "n": 121,
-        "model": 0.052,
-        "persistence": 0.0429,
-        "p": 6.18e-06,
-        "share_better": 0.3223,
-        "p_hac": 0.000413,
-        "lag1_autocorr_diff": 0.2314
+        "n": 114,
+        "model": 0.0439,
+        "persistence": 0.0392,
+        "p": 0.0187,
+        "share_better": 0.3947,
+        "p_hac": 0.108,
+        "lag1_autocorr_diff": -0.0165
       },
       "stress_accuracy": {
-        "mean": 0.8466,
-        "sd_folds": 0.0257,
-        "sd_seeds": 0.0122,
-        "persistence": 0.8723,
-        "persistence_sd_folds": 0.0481
+        "mean": 0.8547,
+        "sd_folds": 0.0721,
+        "sd_seeds": 0.013,
+        "persistence": 0.8849,
+        "persistence_sd_folds": 0.0493
       },
       "stress_kappa": {
-        "mean": 0.6499,
-        "sd_folds": 0.1436,
-        "sd_seeds": 0.0265,
-        "persistence": 0.723,
-        "persistence_sd_folds": 0.0597
+        "mean": 0.5434,
+        "sd_folds": 0.1581,
+        "sd_seeds": 0.0269,
+        "persistence": 0.6374,
+        "persistence_sd_folds": 0.1261
       },
       "drought_fraction_error": {
-        "mean": 0.0708,
-        "sd_folds": 0.028,
-        "sd_seeds": 0.0094,
-        "persistence": 0.0568,
-        "persistence_sd_folds": 0.0258
+        "mean": 0.0735,
+        "sd_folds": 0.0148,
+        "sd_seeds": 0.0089,
+        "persistence": 0.0551,
+        "persistence_sd_folds": 0.0164
       },
       "drought_brier_ensemble": {
-        "model": 0.0657,
-        "persistence": 0.0644,
-        "p": 0.923,
-        "share_better": 0.4463
+        "model": 0.0583,
+        "persistence": 0.0627,
+        "p": 0.925,
+        "share_better": 0.4561
       }
     },
     "unet_lstm_res": {
       "all": {
-        "n": 121,
-        "model": 0.0481,
-        "persistence": 0.0429,
-        "p": 0.00086,
-        "share_better": 0.3471,
-        "p_hac": 0.0237,
-        "lag1_autocorr_diff": 0.3463
+        "n": 114,
+        "model": 0.0427,
+        "persistence": 0.0392,
+        "p": 0.00317,
+        "share_better": 0.3596,
+        "p_hac": 0.00358,
+        "lag1_autocorr_diff": -0.0581
       },
       "le5": {
         "n": 71,
-        "model": 0.0305,
-        "persistence": 0.0235,
-        "p": 1.37e-05
+        "model": 0.0296,
+        "persistence": 0.0247,
+        "p": 7.16e-05
       },
       "6to10": {
-        "n": 21,
-        "model": 0.0635,
-        "persistence": 0.0517,
-        "p": 0.168
+        "n": 22,
+        "model": 0.0466,
+        "persistence": 0.0412,
+        "p": 0.198
       },
       "gt10": {
-        "n": 29,
-        "model": 0.0798,
-        "persistence": 0.0841,
-        "p": 0.213
+        "n": 21,
+        "model": 0.0828,
+        "persistence": 0.0863,
+        "p": 0.32
       },
       "ensemble_all": {
-        "n": 121,
-        "model": 0.0469,
-        "persistence": 0.0429,
-        "p": 0.0305,
-        "share_better": 0.4132,
-        "p_hac": 0.0818,
-        "lag1_autocorr_diff": 0.3228
+        "n": 114,
+        "model": 0.0386,
+        "persistence": 0.0392,
+        "p": 0.353,
+        "share_better": 0.5526,
+        "p_hac": 0.637,
+        "lag1_autocorr_diff": -0.0076
       },
       "stress_accuracy": {
-        "mean": 0.8582,
-        "sd_folds": 0.0353,
-        "sd_seeds": 0.0039,
-        "persistence": 0.8723,
-        "persistence_sd_folds": 0.0481
+        "mean": 0.8782,
+        "sd_folds": 0.056,
+        "sd_seeds": 0.0089,
+        "persistence": 0.8849,
+        "persistence_sd_folds": 0.0493
       },
       "stress_kappa": {
-        "mean": 0.6761,
-        "sd_folds": 0.1132,
-        "sd_seeds": 0.0074,
-        "persistence": 0.723,
-        "persistence_sd_folds": 0.0597
+        "mean": 0.6042,
+        "sd_folds": 0.135,
+        "sd_seeds": 0.0102,
+        "persistence": 0.6374,
+        "persistence_sd_folds": 0.1261
       },
       "drought_fraction_error": {
-        "mean": 0.0667,
-        "sd_folds": 0.0224,
-        "sd_seeds": 0.0035,
-        "persistence": 0.0568,
-        "persistence_sd_folds": 0.0258
+        "mean": 0.0585,
+        "sd_folds": 0.0133,
+        "sd_seeds": 0.0051,
+        "persistence": 0.0551,
+        "persistence_sd_folds": 0.0164
       },
       "drought_brier_ensemble": {
-        "model": 0.066,
-        "persistence": 0.0644,
-        "p": 0.0175,
-        "share_better": 0.5537
+        "model": 0.0515,
+        "persistence": 0.0627,
+        "p": 6.04e-05,
+        "share_better": 0.6316
       }
     }
   },
   "training": {
     "unet_lstm_v2": {
       "runs": 20,
-      "best_epoch_le_2": 6,
+      "best_epoch_le_2": 0,
       "near_uniform_runs": [],
       "kept_persistence_start": 0
     },
     "unet_lstm_res": {
       "runs": 20,
-      "best_epoch_le_2": 8,
+      "best_epoch_le_2": 0,
       "near_uniform_runs": [],
       "kept_persistence_start": 0
     }

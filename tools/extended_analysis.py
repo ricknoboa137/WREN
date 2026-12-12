@@ -162,7 +162,6 @@ def main():
         "field_mean_all": round(float(fmean.mean()), 3),
         "within_field_std_median": round(float(np.median(fstd)), 3),
         "monthly_median": {str(mn): round(float(np.median(fmean[months == mn])), 3) for mn in range(1, 13)},
-        "level_mean": {lv: round(float(fmean[np.array(levels) == lv].mean()), 3) for lv in set(levels)},
     }
     # lag-1 behavior of the field mean
     dmean = np.diff(fmean)
@@ -177,11 +176,9 @@ def main():
     fig, ax = plt.subplots(2, 1, figsize=(10, 5.6), sharex=True,
                            gridspec_kw={"height_ratios": [1.4, 1]})
     dts = pd.to_datetime(dates)
-    lv = np.array(levels)
     ax[0].fill_between(dts, fq25, fq75, color="#1f77b4", alpha=0.2, label="interquartile range")
     ax[0].plot(dts, fmean, color="#1f77b4", lw=1)
-    ax[0].scatter(dts[lv == "L1C"], fmean[lv == "L1C"], s=14, marker="o", color="#1f77b4", label="Level-1C")
-    ax[0].scatter(dts[lv == "L2A"], fmean[lv == "L2A"], s=16, marker="^", color="#d62728", label="Level-2A")
+    ax[0].scatter(dts, fmean, s=12, marker="o", color="#1f77b4", label="field mean")
     ax[0].axhline(0.0, color="#8c510a", lw=0.8, ls="--")
     ax[0].axhline(0.2, color="#1a9850", lw=0.8, ls="--")
     ax[0].set_ylabel("Field NDMI")
@@ -195,17 +192,14 @@ def main():
     ax[1].grid(alpha=0.3)
     save(fig, "fig_timeseries.pdf")
 
-    # Figure: monthly distribution of field-mean NDMI + acquisitions per month by level
+    # Figure: monthly distribution of field-mean NDMI + scenes per year
     fig, ax = plt.subplots(1, 2, figsize=(10, 3.6), gridspec_kw={"width_ratios": [1.4, 1]})
     boxplot(ax[0], [fmean[months == mn] for mn in range(1, 13)], [str(mn) for mn in range(1, 13)])
     ax[0].axhline(0.0, color="#8c510a", lw=0.8, ls="--"); ax[0].axhline(0.2, color="#1a9850", lw=0.8, ls="--")
     ax[0].set_xlabel("Month"); ax[0].set_ylabel("Field NDMI"); ax[0].grid(alpha=0.3)
     yrs = sorted({d.year for d in dates})
-    c1 = [sum(1 for d, l in zip(dates, levels) if d.year == y and l == "L1C") for y in yrs]
-    c2 = [sum(1 for d, l in zip(dates, levels) if d.year == y and l == "L2A") for y in yrs]
-    ax[1].bar([str(y) for y in yrs], c1, color="#1f77b4", label="Level-1C")
-    ax[1].bar([str(y) for y in yrs], c2, bottom=c1, color="#d62728", label="Level-2A")
-    ax[1].set_ylabel("Scenes"); ax[1].legend(fontsize=8); ax[1].grid(alpha=0.3, axis="y")
+    ax[1].bar([str(y) for y in yrs], [sum(d.year == y for d in dates) for y in yrs], color="#1f77b4")
+    ax[1].set_ylabel("Scenes"); ax[1].grid(alpha=0.3, axis="y")
     save(fig, "fig_monthly.pdf")
 
     # Figure: per-pixel temporal mean, standard deviation, and persistence error
@@ -261,17 +255,23 @@ def main():
         fmlast = np.array([np.nanmean(seq_raw[k, -1]) for k in range(N)])
         flat = np.where(m, fmlast[:, None, None], 0.0).astype("float32")
         # climatologies from the training targets of each fold (as in train_cv.py)
-        climimg = np.zeros_like(last); seas = np.zeros_like(last)
+        climimg = np.zeros_like(last); seas = np.zeros_like(last); damped = np.zeros_like(last)
+        RESULTS["damped_persistence_phi"] = []
         for trs, tes in zip(fold_train, fold_test):
             clim = yy[trs].mean(axis=0)
             climimg[tes] = clim
+            # damped persistence: clim + phi (last - clim), phi fitted on the training samples
+            a1, a0 = (yy[trs] - clim)[m[trs]], (last[trs] - clim)[m[trs]]
+            phi = float(np.sum(a1 * a0) / np.sum(a0 ** 2))
+            RESULTS["damped_persistence_phi"].append(round(phi, 3))
+            damped[tes] = clim + phi * (last[tes] - clim)
             for k in tes:
                 dd = np.abs(doy_t[trs] - doy_t[k]); dd = np.minimum(dd, 365 - dd)
                 sel = trs[dd <= 30]
                 seas[k] = yy[sel].mean(axis=0) if len(sel) else clim
 
     base = {"Persistence (last image)": last, "Mean of the last three images": mean3,
-            "Linear extrapolation": linex, "Field-mean persistence": flat,
+            "Linear extrapolation": linex, "Damped persistence": damped, "Field-mean persistence": flat,
             "Training climatology": climimg, "Seasonal climatology (±30 days)": seas}
 
     def fold_mean(fn):
@@ -287,7 +287,7 @@ def main():
     RESULTS["baselines_walk_forward"] = {k: fold_mean(lambda tes, v=v: metrics(yy[tes], v[tes], m[tes]))
                                          for k, v in base.items()}
     RESULTS["baselines_all"] = {k: metrics(yy, v, m) for k, v in base.items()
-                                if not k.startswith(("Training", "Seasonal"))}
+                                if not k.startswith(("Training", "Seasonal", "Damped"))}
 
     # chronological split: last 20% of the sequences as validation
     cut = int(round(0.8 * N))
@@ -315,12 +315,11 @@ def main():
         abl[name] = r
     RESULTS["masking_ablation"] = abl
 
-    # ---------------------------------------------------------- error vs gap, season, level
+    # ---------------------------------------------------------- error vs gap and season
     pmae_s = per_sample_mae(yy, last, m)
     gap_t = np.array([(date_of(items[i + S]) - date_of(items[i + S - 1])).days for i in range(N)])
     mon_t = np.array([items[i + S]["month"] for i in range(N)])
-    lvl_change = np.array([levels[i + S] != levels[i + S - 1] for i in range(N)])
-    from scipy.stats import spearmanr, mannwhitneyu
+    from scipy.stats import spearmanr
     rho, pval = spearmanr(gap_t, pmae_s)
     seas_lbl = np.array([season(mn) for mn in mon_t])
     RESULTS["persistence_error"] = {
@@ -331,19 +330,14 @@ def main():
         "mae_gap_gt_15": round(float(pmae_s[gap_t > 15].mean()), 4), "n_gap_gt_15": int((gap_t > 15).sum()),
         "by_season": {s: {"mae": round(float(pmae_s[seas_lbl == s].mean()), 4), "n": int((seas_lbl == s).sum())}
                       for s in ["DJF", "MAM", "JJA", "SON"]},
-        "same_level": {"mae": round(float(pmae_s[~lvl_change].mean()), 4), "n": int((~lvl_change).sum())},
-        "level_change": {"mae": round(float(pmae_s[lvl_change].mean()), 4), "n": int(lvl_change.sum())},
-        "level_change_mannwhitney_p": float(f"{mannwhitneyu(pmae_s[lvl_change], pmae_s[~lvl_change]).pvalue:.2g}"),
     }
-    fig, ax = plt.subplots(1, 3, figsize=(12, 3.6))
+    fig, ax = plt.subplots(1, 2, figsize=(9, 3.6))
     ax[0].scatter(gap_t, pmae_s, s=12, alpha=0.7, edgecolor="k", linewidth=0.3)
     ax[0].set_xlabel("Days between last input and target"); ax[0].set_ylabel("Persistence MAE")
     ax[0].set_title(f"Spearman ρ = {rho:.2f}", fontsize=9); ax[0].grid(alpha=0.3)
     order = ["DJF", "MAM", "JJA", "SON"]
     boxplot(ax[1], [pmae_s[seas_lbl == s] for s in order], order)
     ax[1].set_ylabel("Persistence MAE"); ax[1].set_xlabel("Season of target"); ax[1].grid(alpha=0.3)
-    boxplot(ax[2], [pmae_s[~lvl_change], pmae_s[lvl_change]], ["same level", "level change"])
-    ax[2].set_ylabel("Persistence MAE"); ax[2].set_xlabel("Processing level of input and target"); ax[2].grid(alpha=0.3)
     save(fig, "fig_persistence_error.pdf")
 
     # ---------------------------------------------------------- water-stress analyses

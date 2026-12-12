@@ -37,7 +37,7 @@ from wren import config as C, weather, models, evaluation as ev  # noqa: E402
 from train_cv import load_items, build_model, gap_feature, FULL_WEATHER, mean_std  # noqa: E402
 
 FIELDS = {
-    "A": {"cache": "data/ndmi/ndmi_266.npz", "csv": "data/weather/csolnok_weather_daily.csv", "station": "Csolnok"},
+    "A": {"cache": "data/ndmi/ndmi_csolnok_l2a.npz", "csv": "data/weather/csolnok_weather_daily.csv", "station": "Csolnok"},
     "B": {"cache": "data/ndmi/ndmi_sz24.npz", "csv": "data/weather/pusztaszabolcs_weather_daily.csv",
           "station": "Pusztaszabolcs"},
 }

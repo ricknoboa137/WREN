@@ -22,6 +22,13 @@ five training seeds of a design as an ensemble:
                         later image precedes the first test target of the fold (robust MAD
                         estimate, and the plain standard deviation). Per-sample Brier scores
                         of the ensembles are compared with it by a Wilcoxon signed-rank test.
+                        Also the mean of the last three images, the seasonal climatology (per-pixel
+                        mean of the fold's training targets within +-30 days of year) and a damped
+                        persistence, clim + phi (last - clim), with clim the per-pixel mean of the
+                        training targets and phi the least-squares slope of the anomaly of a scene
+                        on the anomaly of the previous one over the training targets.
+* stable pixels      -- class accuracy on the pixels whose class does not change, and the
+                        balanced accuracy (mean of the changed- and stable-pixel accuracies).
 
 Reads artifacts/models/seeds/<design>/seed*/predictions_fold*.npz and writes
 results/seeds/change_skill.json.
@@ -30,6 +37,7 @@ Usage:  python tools/change_skill.py [design ...]
 """
 from __future__ import annotations
 
+import datetime as dt
 import glob
 import json
 import os
@@ -40,12 +48,16 @@ import numpy as np
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO)
 from wren import config as C  # noqa: E402
+from wren.evaluation import walk_forward_folds  # noqa: E402
 
 SRC = os.environ.get("WREN_SEEDS_SRC", os.path.join(REPO, "artifacts", "models", "seeds"))
 OUT = os.path.join(os.environ.get("WREN_SEEDS_DST", os.path.join(REPO, "results", "seeds")), "change_skill.json")
 T = list(C.WATER_STRESS_THRESHOLDS)
 SKIP = {"y", "w", "last", "dates", "aux", "aux_names", "gap_days"}
-CACHE = {"cv": "ndmi_266.npz", "cv_sz24": "ndmi_sz24.npz"}     # image cache of each main design
+CACHE = {"cv": "ndmi_csolnok_l2a.npz", "cv_sz24": "ndmi_sz24.npz"}     # image cache of each main design
+SEQ = 3                                                                  # input images per sample
+SCORES = ("mae", "mae_changed", "acc_changed", "change_precision", "change_recall", "change_f1",
+          "acc_stable", "balanced_acc")
 
 
 def cls(a):
@@ -74,7 +86,8 @@ def design_skill(design):
     acc = {}
     first = np.load(os.path.join(seeds[0], "predictions_fold1.npz"))
     models = [k for k in first.files if k not in SKIP and not k.startswith("mae_")]
-    pool = {"y": [], "last": [], "prev": [], "sid": [], "sig": [], "sig_sd": []}
+    REFS = ("linear_extrapolation", "mean_last_three", "seasonal_climatology", "damped_persistence")
+    pool = {"y": [], "last": [], "sid": [], "sig": [], "sig_sd": [], **{r: [] for r in REFS}}
     cache = None
     if design in CACHE:
         cz = np.load(os.path.join(REPO, "data", "ndmi", CACHE[design]))
@@ -96,9 +109,29 @@ def design_skill(design):
             dts = [str(d)[:10] for d in zs[0]["dates"]]
             pos = [int(np.where(cdates == d)[0][0]) for d in dts]
             lst = zs[0]["last"].astype("float32")
-            prev = np.stack([img[k - 2] for k in pos])
-            prev = np.where(np.isfinite(prev), prev, lst)
-            pool["prev"].append(prev[w])
+            fill = lambda a: np.where(np.isfinite(a), a, lst)
+            prev = fill(np.stack([img[k - 2] for k in pos]))
+            pool["linear_extrapolation"].append(np.clip(2 * lst - prev, -1, 1)[w])
+            with np.errstate(all="ignore"):
+                pool["mean_last_three"].append(fill(np.nanmean(np.stack([img[k - 3:k] for k in pos]), axis=1))[w])
+            # training targets of the fold: items S .. b-1 of the walk-forward split
+            fr = walk_forward_folds(len(cdates), n_folds=n_folds, initial_frac=0.5, val_items=24)[f - 1]
+            assert fr["test"][0] + SEQ <= min(pos) and max(pos) < fr["test"][1], "fold does not match the cache"
+            tri = np.arange(SEQ, fr["train"][1])
+            with np.errstate(all="ignore"):
+                clim = np.nan_to_num(np.nanmean(img[tri], axis=0))
+                doy = np.array([dt.date.fromisoformat(d).timetuple().tm_yday for d in cdates])
+                seas = []
+                for k in pos:
+                    dd = np.abs(doy[tri] - doy[k]); dd = np.minimum(dd, 365 - dd)
+                    sel = tri[dd <= 30]
+                    seas.append(np.where(np.isfinite(s := np.nanmean(img[sel], axis=0)), s, clim) if len(sel) else clim)
+            pool["seasonal_climatology"].append(np.stack(seas)[w])
+            a1 = img[tri] - clim; a0 = img[tri - 1] - clim
+            ok = np.isfinite(a1) & np.isfinite(a0) & vm[tri] & vm[tri - 1]
+            phi = float(np.sum(a1[ok] * a0[ok]) / np.sum(a0[ok] ** 2))
+            pool.setdefault("phi", []).append(phi)
+            pool["damped_persistence"].append((clim + phi * (lst - clim))[w])
             # spread of the one-step change before the first test target of the fold
             k0 = min(pos)
             ch = np.concatenate([(img[k] - img[k - 1])[vm[k] & vm[k - 1]] for k in range(1, k0)])
@@ -112,7 +145,7 @@ def design_skill(design):
     changed = cy != cl
     res = {"n_seeds": len(seeds), "pixels": int(y.size), "changed_share": r4(changed.mean()),
            "persistence": {"mae_changed": r4(np.abs(last - y)[changed].mean()),
-                           "acc_changed": 0.0, "change_recall": 0.0,
+                           "acc_changed": 0.0, "change_recall": 0.0, "acc_stable": 1.0, "balanced_acc": 0.5,
                            "brier_drought": r4(np.mean(((cl == 0).astype(float) - (cy == 0)) ** 2))},
            "models": {}}
     obs_drought = (cy == 0).astype(float)
@@ -124,15 +157,17 @@ def design_skill(design):
     if cache is not None:
         from scipy.special import ndtr
         from scipy.stats import wilcoxon
-        lin = np.clip(2 * last - np.concatenate(pool["prev"]), -1, 1)
-        c = cls(lin); pc = c != cl
-        p, r, f1 = prf(pc, changed)
-        res["linear_extrapolation"] = dict(zip(("mae", "mae_changed", "acc_changed", "change_precision",
-                                                "change_recall", "change_f1"),
-                                               map(r4, [np.abs(lin - y).mean(), np.abs(lin - y)[changed].mean(),
-                                                        (c == cy)[changed].mean(), p, r, f1])))
-        res["linear_extrapolation"]["mae_5dp"] = round(float(np.abs(lin - y).mean()), 5)
-        res["linear_extrapolation"]["brier_drought"] = r4(np.mean(((c == 0).astype(float) - obs_drought) ** 2))
+        for ref in REFS:
+            fcst = np.concatenate(pool[ref])
+            c = cls(fcst); pc = c != cl
+            p, r, f1 = prf(pc, changed)
+            res[ref] = dict(zip(SCORES, map(r4, [np.abs(fcst - y).mean(), np.abs(fcst - y)[changed].mean(),
+                                                 (c == cy)[changed].mean(), p, r, f1, (c == cy)[~changed].mean(),
+                                                 ((c == cy)[changed].mean() + (c == cy)[~changed].mean()) / 2])))
+            res[ref]["mae_5dp"] = round(float(np.abs(fcst - y).mean()), 5)
+            res[ref]["mae_fold_mean"] = round(float(np.mean([np.abs(a - b).mean() for a, b in zip(pool[ref], pool["y"])])), 5)
+            res[ref]["brier_drought"] = r4(np.mean(((c == 0).astype(float) - obs_drought) ** 2))
+        res["damped_persistence"]["phi_by_fold"] = [r4(v) for v in pool["phi"]]
         for tag, key in (("robust", "sig"), ("sd", "sig_sd")):
             sig = np.concatenate(pool[key])
             prob = ndtr(-last / sig)                  # P(next value < 0), t1 = 0
@@ -151,14 +186,15 @@ def design_skill(design):
                     c = cls(F[s]); pc = c != cl
                     p, r, f1 = prf(pc, changed)
                     sc.append([np.abs(F[s] - y).mean(), np.abs(F[s] - y)[changed].mean(),
-                               (c == cy)[changed].mean(), p, r, f1])
+                               (c == cy)[changed].mean(), p, r, f1, (c == cy)[~changed].mean(),
+                               ((c == cy)[changed].mean() + (c == cy)[~changed].mean()) / 2])
                 sc = np.nanmean(np.array(sc, dtype=float), axis=0)
             else:
                 c = cls(pred); pc = c != cl
                 p, r, f1 = prf(pc, changed)
-                sc = [np.abs(pred - y).mean(), np.abs(pred - y)[changed].mean(), (c == cy)[changed].mean(), p, r, f1]
-            out[tag] = dict(zip(("mae", "mae_changed", "acc_changed", "change_precision",
-                                 "change_recall", "change_f1"), map(r4, sc)))
+                sc = [np.abs(pred - y).mean(), np.abs(pred - y)[changed].mean(), (c == cy)[changed].mean(), p, r, f1,
+                      (c == cy)[~changed].mean(), ((c == cy)[changed].mean() + (c == cy)[~changed].mean()) / 2]
+            out[tag] = dict(zip(SCORES, map(r4, sc)))
         prob = (cls(F) == 0).mean(axis=0)            # drought probability from the seeds
         out["brier_drought_ensemble"] = r4(np.mean((prob - obs_drought) ** 2))
         out["share_prob_0_or_1"] = r4(np.mean((prob == 0) | (prob == 1)))

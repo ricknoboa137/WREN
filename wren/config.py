@@ -70,11 +70,11 @@ class Paths:
     """
 
     # Shipped, reproducible inputs (repo-relative; see data/README.md).
-    ndmi_cache: str = str(_REPO_ROOT / "data" / "ndmi" / "ndmi_266.npz")
+    ndmi_cache: str = str(_REPO_ROOT / "data" / "ndmi" / "ndmi_csolnok_l2a.npz")
     shapefile: str = str(_REPO_ROOT / "data" / "field" / "Hatar_73_tomb.shp")
     weather_csv: str = str(_REPO_ROOT / "data" / "weather" / "csolnok_weather_daily.csv")
     # Raw GeoTIFF source (external, not committed): only for download/preprocess.
-    ndmi_folder: str = r"C:/Users/User/Documents/Projects/LandCoverNDMI/NDMI_CSOLNOK"
+    ndmi_folder: str = r"C:/Users/User/Documents/Projects/LandCoverNDMI/NDMI_CSOLNOK_L2A"
     # Where preprocessed caches / trained models / logs are written (git-ignored).
     cache_dir: str = "artifacts/cache"
     model_dir: str = "artifacts/models"

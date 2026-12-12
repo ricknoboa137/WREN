@@ -7,7 +7,9 @@ regenerate the raw data from the open sources.
 
 ```
 data/
-  ndmi/ndmi_266.npz              # 266 field-cropped NDMI scenes (model input)
+  ndmi/ndmi_csolnok_l2a.npz      # field A: 251 field-cropped NDMI scenes, Sentinel-2 L2A (model input)
+  ndmi/ndmi_csolnok_l2a_manifest.csv  # every candidate scene of field A, kept or rejected, with cloud scores
+  ndmi/ndmi_266.npz              # earlier field A record from mixed sources (kept for comparison, not used)
   weather/csolnok_weather_daily.csv   # daily station record for the field
   field/Hatar_73_tomb.{shp,shx,dbf}   # field boundary polygon (EOV)
   field/hungary_administrative_boundaries_national_polygon.*   # national boundary, study-area inset only
@@ -19,33 +21,37 @@ data/
 All of these are referenced by default in `wren/config.py`, so a fresh checkout
 runs out of the box (no `config.yaml` needed).
 
-## `ndmi/ndmi_266.npz`
+## `ndmi/ndmi_csolnok_l2a.npz` (field A)
 
 The cropped-to-field NDMI stack, i.e. the exact input to the forecasters, cached
 by `scripts/preprocess.py`. Arrays:
 
-- `ndmi` — `(266, 128, 112)` float32. NDMI = (B08 − B11)/(B08 + B11) on Sentinel-2
-  reflectance (see the processing levels below); pixels outside the field polygon are `NaN` (the explicit
+- `ndmi` — `(251, 128, 112)` float32. NDMI = (B08 − B11)/(B08 + B11) on Sentinel-2
+  Level-2A surface reflectance; pixels outside the field polygon are `NaN` (the explicit
   null that the project is built around). Range elsewhere is [−1, 1].
-- `valid_mask` — `(266, 128, 112)` bool. True for in-field pixels.
-- `dates` — `(266, 3)` int `(year, month, day)`, chronological.
+- `valid_mask` — `(251, 128, 112)` bool. True for the 5331 in-field pixels.
+- `dates` — `(251, 3)` int `(year, month, day)`, chronological.
 
-Scenes span **2021-02-01 → 2026-11-24**. Grid: Hungarian EOV (EPSG:23700), 10 m.
-
-- 2021-02-01 → 2024-11-09: 166 NDMI GeoTIFFs downloaded as-is from the Hungarian FIR
-  portal (https://fir.gov.hu, Copernicus Sentinel-2 data), scene cloud cover < 20 % and
-  manually kept where the field is visible;
-  91 at Level-1C (TOA) and 75 at Level-2A (BOA).
-- 2024-11-11 onward: 100 scenes of Sentinel-2 L2A via Microsoft Planetary Computer
-  (`scripts/download_ndmi.py`), scene cloud cover < 20 % with the field itself ≥ 80 %
-  clear (Scene Classification Layer); the BOA offset of processing baseline 04.00 is
-  read from each product's metadata and removed.
-Regenerate / extend with:
+Scenes span **2021-01-09 → 2026-11-24**. Grid: Hungarian EOV (EPSG:23700), 10 m.
+All scenes come from Microsoft Planetary Computer (Sentinel-2 L2A) with the same rules
+as field B: scene cloud cover < 20 % and the field at least 80 % clear by the Scene
+Classification Layer; the BOA offset of processing baseline 04.00 is read from each
+product's metadata and removed. Of 307 candidate dates, 251 were kept
+(`ndmi_csolnok_l2a_manifest.csv`). Regenerate with:
 
 ```bash
-python scripts/download_ndmi.py --start 2021-01-01 --end 2026-12-31   # -> GeoTIFFs
-python scripts/preprocess.py --out data/ndmi/ndmi_266.npz             # -> this .npz
+python scripts/download_ndmi.py --shapefile data/field/Hatar_73_tomb.shp \
+    --existing <empty folder> --out <raw folder> --start 2021-01-01 --end 2026-12-10
+python scripts/preprocess.py --ndmi-folder <raw folder> --out data/ndmi/ndmi_csolnok_l2a.npz
 ```
+
+### Earlier record: `ndmi/ndmi_266.npz`
+
+The first version of the study used 266 scenes from two sources: 166 scenes
+(2021-02-01 → 2024-11-09) downloaded as NDMI GeoTIFFs from the Hungarian FIR portal
+(https://fir.gov.hu), 91 at Level-1C and 75 at Level-2A, selected by hand, and 100 L2A
+scenes from Planetary Computer from 2024-11-11 on. It is kept for comparison only; the
+results obtained with it are in `results/mixed_sources_v1/`.
 
 ## `weather/csolnok_weather_daily.csv`
 
