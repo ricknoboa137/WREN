@@ -9,7 +9,9 @@
         "model": 0.0555,
         "persistence": 0.0488,
         "p": 0.00109,
-        "share_better": 0.336
+        "share_better": 0.336,
+        "p_hac": 0.00513,
+        "lag1_autocorr_diff": 0.0183
       },
       "le5": {
         "n": 74,
@@ -34,7 +36,9 @@
         "model": 0.0532,
         "persistence": 0.0488,
         "p": 0.0644,
-        "share_better": 0.424
+        "share_better": 0.424,
+        "p_hac": 0.0629,
+        "lag1_autocorr_diff": -0.0261
       },
       "stress_accuracy": {
         "mean": 0.8997,
@@ -70,7 +74,9 @@
         "model": 0.0524,
         "persistence": 0.0488,
         "p": 0.0224,
-        "share_better": 0.4
+        "share_better": 0.4,
+        "p_hac": 0.0569,
+        "lag1_autocorr_diff": 0.0057
       },
       "le5": {
         "n": 74,
@@ -95,7 +101,9 @@
         "model": 0.0509,
         "persistence": 0.0488,
         "p": 0.205,
-        "share_better": 0.448
+        "share_better": 0.448,
+        "p_hac": 0.232,
+        "lag1_autocorr_diff": -0.0495
       },
       "stress_accuracy": {
         "mean": 0.8982,

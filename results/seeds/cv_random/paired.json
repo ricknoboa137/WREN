@@ -14,7 +14,9 @@
         "model": 0.0736,
         "persistence": 0.068,
         "p": 7.87e-07,
-        "share_better": 0.3422
+        "share_better": 0.3422,
+        "p_hac": 0.000413,
+        "lag1_autocorr_diff": 0.0861
       },
       "le5": {
         "n": 155,
@@ -39,7 +41,9 @@
         "model": 0.0714,
         "persistence": 0.068,
         "p": 0.00139,
-        "share_better": 0.384
+        "share_better": 0.384,
+        "p_hac": 0.0272,
+        "lag1_autocorr_diff": 0.0764
       },
       "stress_accuracy": {
         "mean": 0.7908,
@@ -75,7 +79,9 @@
         "model": 0.0878,
         "persistence": 0.068,
         "p": 5.93e-19,
-        "share_better": 0.2243
+        "share_better": 0.2243,
+        "p_hac": 1.47e-08,
+        "lag1_autocorr_diff": 0.1291
       },
       "le5": {
         "n": 155,
@@ -100,7 +106,9 @@
         "model": 0.0774,
         "persistence": 0.068,
         "p": 1.04e-06,
-        "share_better": 0.3916
+        "share_better": 0.3916,
+        "p_hac": 0.00747,
+        "lag1_autocorr_diff": 0.1249
       },
       "stress_accuracy": {
         "mean": 0.7276,
@@ -136,7 +144,9 @@
         "model": 0.1015,
         "persistence": 0.068,
         "p": 1.85e-23,
-        "share_better": 0.1901
+        "share_better": 0.1901,
+        "p_hac": 1.12e-15,
+        "lag1_autocorr_diff": 0.0123
       },
       "le5": {
         "n": 155,
@@ -161,7 +171,9 @@
         "model": 0.0954,
         "persistence": 0.068,
         "p": 2.2e-18,
-        "share_better": 0.2091
+        "share_better": 0.2091,
+        "p_hac": 3.24e-11,
+        "lag1_autocorr_diff": 0.0082
       },
       "stress_accuracy": {
         "mean": 0.6978,
@@ -197,7 +209,9 @@
         "model": 0.0687,
         "persistence": 0.068,
         "p": 0.162,
-        "share_better": 0.4829
+        "share_better": 0.4829,
+        "p_hac": 0.337,
+        "lag1_autocorr_diff": 0.0999
       },
       "le5": {
         "n": 155,
@@ -222,7 +236,9 @@
         "model": 0.0684,
         "persistence": 0.068,
         "p": 0.592,
-        "share_better": 0.5209
+        "share_better": 0.5209,
+        "p_hac": 0.633,
+        "lag1_autocorr_diff": 0.0931
       },
       "stress_accuracy": {
         "mean": 0.7986,

@@ -24,7 +24,19 @@ import shutil
 import sys
 
 import numpy as np
-from scipy.stats import wilcoxon
+from scipy.stats import wilcoxon, t as t_dist
+
+
+def hac_test(d):
+    """Mean of the paired differences d (in date order) with a Newey-West standard error,
+    which allows for autocorrelation between consecutive samples. Returns (p, lag-1 autocorrelation)."""
+    d = np.asarray(d, float); n = len(d); e = d - d.mean()
+    L = int(np.floor(4 * (n / 100) ** (2 / 9)))
+    v = e @ e / n
+    for k in range(1, L + 1):
+        v += 2 * (1 - k / (L + 1)) * (e[k:] @ e[:-k]) / n
+    tstat = d.mean() / np.sqrt(v / n)
+    return float(f"{2 * t_dist.sf(abs(tstat), n - 1):.3g}"), r4(np.corrcoef(e[1:], e[:-1])[0, 1])
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO)
@@ -144,14 +156,16 @@ def aggregate(design):
     for m in learned:
         S = np.concatenate(samp[m])
         res = {"all": {"n": int(len(S)), "model": r4(S.mean()), "persistence": r4(P.mean()),
-                       "p": float(f"{wilcoxon(S, P).pvalue:.3g}"), "share_better": r4(np.mean(S < P))}}
+                       "p": float(f"{wilcoxon(S, P).pvalue:.3g}"), "share_better": r4(np.mean(S < P)),
+                       "p_hac": hac_test(S - P)[0], "lag1_autocorr_diff": hac_test(S - P)[1]}}
         for k, (lo, hi) in GAP_BINS.items():
             s = (G >= lo) & (G <= hi)
             res[k] = {"n": int(s.sum()), "model": r4(S[s].mean()), "persistence": r4(P[s].mean()),
                       "p": float(f"{wilcoxon(S[s], P[s]).pvalue:.3g}") if s.sum() > 5 else None}
         E = np.concatenate(ens_samp[m])
         res["ensemble_all"] = {"n": int(len(E)), "model": r4(E.mean()), "persistence": r4(P.mean()),
-                               "p": float(f"{wilcoxon(E, P).pvalue:.3g}"), "share_better": r4(np.mean(E < P))}
+                               "p": float(f"{wilcoxon(E, P).pvalue:.3g}"), "share_better": r4(np.mean(E < P)),
+                               "p_hac": hac_test(E - P)[0], "lag1_autocorr_diff": hac_test(E - P)[1]}
         K = np.array(kap[m]); KP = np.array(kap_p)               # folds x seeds x 3, folds x 3
         for j, q in enumerate(("stress_accuracy", "stress_kappa", "drought_fraction_error")):
             res[q] = {"mean": r4(K[..., j].mean()), "sd_folds": r4(K[..., j].mean(axis=1).std()),

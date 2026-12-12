@@ -26,6 +26,8 @@ run cv_noweather      "$A" unet_lstm_v2,unet_lstm_res "--no-weather"
 run cv_sz24_noweather "$B" unet_lstm_v2,unet_lstm_res "--no-weather"
 run cv_random     "$A" $ALL     "--split random"
 run cv_sz24_random "$B" $ALL    "--split random"
+run cv_std            "$A" unet_lstm_v2,unet_lstm_res "--standardize-aux"
+run cv_sz24_std       "$B" unet_lstm_v2,unet_lstm_res "--standardize-aux"
 run cv_filled     "$A" $LEARNED "--loss filled"
 run cv_sz24_filled "$B" $LEARNED "--loss filled"
 echo ALL SEEDS DONE

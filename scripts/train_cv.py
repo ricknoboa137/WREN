@@ -112,6 +112,8 @@ def main():
     ap.add_argument("--loss", choices=["masked", "filled"], default="masked")
     ap.add_argument("--seed", type=int, default=None)
     ap.add_argument("--no-weather", action="store_true")
+    ap.add_argument("--standardize-aux", action="store_true",
+                    help="z-score the weather columns with the mean and SD of the training samples")
     ap.add_argument("--folds", type=int, default=4)
     ap.add_argument("--val-items", type=int, default=24)
     ap.add_argument("--initial-frac", type=float, default=0.5)
@@ -172,6 +174,12 @@ def main():
         missing = {k: int(np.isnan(a).any(axis=1).sum()) for k, a in (("train", atr), ("val", ava), ("test", ate))}
         fill = np.nan_to_num(np.nanmean(atr, axis=0), nan=0.0)
         atr, ava, ate = (np.where(np.isnan(a), fill, a).astype("float32") for a in (atr, ava, ate))
+        if args.standardize_aux:                # weather columns only; the season encoding is already in [-1, 1]
+            nw = atr.shape[1] - 2
+            mu, sd = atr[:, :nw].mean(axis=0), atr[:, :nw].std(axis=0) + 1e-6
+            atr, ava, ate = (np.concatenate([(a[:, :nw] - mu) / sd, a[:, nw:]], axis=1).astype("float32")
+                             for a in (atr, ava, ate))
+            rec["aux_standardization"] = {"mean": mu.round(4).tolist(), "sd": sd.round(4).tolist()}
         if args.no_weather:                     # season only (the last two columns)
             atr, ava, ate = atr[:, -2:], ava[:, -2:], ate[:, -2:]
             aux_names = list(aux_names)[-2:]
@@ -238,7 +246,7 @@ def main():
             summary[name][metric] = {"mean": mu, "std": sd}
 
     results = {"n_scenes": len(items), "folds": args.folds, "seq": args.seq,
-               "split": args.split, "loss": args.loss, "seed": args.seed, "no_weather": bool(args.no_weather), "station": args.station, "cache": os.path.basename(args.cache),
+               "split": args.split, "loss": args.loss, "seed": args.seed, "no_weather": bool(args.no_weather), "standardize_aux": bool(args.standardize_aux), "station": args.station, "cache": os.path.basename(args.cache),
                "aux_names": aux_names, "per_fold": per_fold, "summary": summary}
     with open(os.path.join(args.out, "cv_results.json"), "w") as fh:
         json.dump(results, fh, indent=2)

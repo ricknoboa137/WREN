@@ -81,19 +81,25 @@ def fig_corr_heatmap(items, daily, cfg):
                          doy_sin=np.sin(2 * np.pi * doy / 365), doy_cos=np.cos(2 * np.pi * doy / 365),
                          soil_moisture=r.soil_moisture, soil_temperature=r.soil_temperature))
     d = pd.DataFrame(rows).dropna(subset=["soil_moisture", "soil_temperature", "air_temp", "humidity"])
-    feats = ["NDMI", "air_temp", "humidity", "doy_sin", "doy_cos"]
-    tgts = ["soil_moisture", "soil_temperature"]
-    corr = d[feats + tgts].corr().loc[feats, tgts].values
-    fig, ax = plt.subplots(figsize=(4.2, 4.4))
-    im = ax.imshow(corr, cmap="RdBu_r", vmin=-1, vmax=1, aspect="auto")
-    ax.set_xticks(range(len(tgts))); ax.set_xticklabels(tgts, rotation=30, ha="right")
-    ax.set_yticks(range(len(feats))); ax.set_yticklabels(feats)
-    for i in range(len(feats)):
-        for j in range(len(tgts)):
-            ax.text(j, i, f"{corr[i, j]:+.2f}", ha="center", va="center",
+    # field-mean NDMI and the six variables of the auxiliary vector (pairwise complete days)
+    cols = ["NDMI", "air_temp", "humidity", "soil_moisture", "soil_temperature", "doy_sin", "doy_cos"]
+    names = ["NDMI (field mean)", "Air temperature", "Relative humidity", "Soil moisture",
+             "Soil temperature", "Day of year (sin)", "Day of year (cos)"]
+    corr = d[cols].corr().values
+    n = len(cols)
+    show = np.where(np.tril(np.ones((n, n), bool), -1), corr, np.nan)
+    fig, ax = plt.subplots(figsize=(6.2, 5.2))
+    im = ax.imshow(show, cmap="RdBu_r", vmin=-1, vmax=1)
+    ax.set_xticks(range(n - 1)); ax.set_xticklabels(names[:-1], rotation=40, ha="right", fontsize=8)
+    ax.set_yticks(range(1, n)); ax.set_yticklabels(names[1:], fontsize=8)
+    ax.set_xlim(-0.5, n - 1.5); ax.set_ylim(n - 0.5, 0.5)
+    for i in range(1, n):
+        for j in range(i):
+            ax.text(j, i, f"{corr[i, j]:+.2f}", ha="center", va="center", fontsize=8,
                     color="white" if abs(corr[i, j]) > 0.5 else "black")
+    for s in ax.spines.values():
+        s.set_visible(False)
     fig.colorbar(im, ax=ax, shrink=0.8, label="Pearson r")
-    ax.set_title("Feature–target correlation")
     save(fig, "fig_corr_heatmap.pdf")
 
 
@@ -112,7 +118,8 @@ def fig_soil_scatter(items, daily, cfg, cols):
     Xtr, Xva, ytr, yva = Xs[:cut], Xs[cut:], ys[:cut], ys[cut:]
     # Table of the paper (mean, ridge, MLP) and the scatter come from the same fit.
     res = baselines.regression_baselines(Xtr, ytr, Xva, yva, names, verbose=False)
-    tf.random.set_seed(42); np.random.seed(42)
+    tf.keras.utils.set_random_seed(42)                  # python, numpy and TF seeds
+    tf.config.experimental.enable_op_determinism()     # same result on every run
     xs, ysc = StandardScaler().fit(Xtr), StandardScaler().fit(ytr)
     mlp = models.compile_regressor(models.build_soil_mlp(Xs.shape[1], num_targets=len(names)), num_targets=len(names))
     mlp.fit(xs.transform(Xtr), ysc.transform(ytr), epochs=300, batch_size=8, verbose=0)
@@ -248,10 +255,13 @@ def fig_change_skill():
         for j, (tag, alpha, lab) in enumerate([("single_seed_mean", 0.45, "single run"), ("ensemble", 1.0, "5-seed ensemble")]):
             v = [cs[run]["models"][m][tag]["acc_changed"] for m in models]
             ax[0].bar(x + (2 * i + j - 1.5) * wd, v, wd, color=col, alpha=alpha, label=f"Field {f}, {lab}")
+    for run, f, col in [("cv", "A", "#1f77b4"), ("cv_sz24", "B", "#e6550d")]:
+        ax[0].axhline(cs[run]["linear_extrapolation"]["acc_changed"], color=col, ls=":", lw=1.3,
+                      label=f"Field {f}, linear extrapolation")
     ax[0].set_xticks(x); ax[0].set_xticklabels([LABELS[m] for m in models], fontsize=8)
     ax[0].set_ylabel("Class accuracy on changed pixels")
     ax[0].set_title("(a) Pixels whose stress class changes (persistence: 0)", fontsize=10)
-    ax[0].legend(fontsize=7); ax[0].grid(alpha=0.3, axis="y")
+    ax[0].legend(fontsize=6.5, ncol=2); ax[0].grid(alpha=0.3, axis="y"); ax[0].set_ylim(0, 0.55)
     ax[1].plot([0, 1], [0, 1], "k--", lw=1)
     for run, f, ls in [("cv", "A", "-"), ("cv_sz24", "B", "--")]:
         for m in ("unet_lstm_res", "unet_lstm_v2"):

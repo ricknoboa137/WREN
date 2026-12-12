@@ -130,6 +130,8 @@ def main():
     ap.add_argument("--out", default=None)
     ap.add_argument("--out-a", default=None)
     ap.add_argument("--out-b", default=None)
+    ap.add_argument("--test-field", choices=["A", "B"], default=None,
+                    help="pooled mode: test on this field only, so the date cutoff is set by its own test block")
     ap.add_argument("--folds", type=int, default=4)
     ap.add_argument("--seq", type=int, default=C.Config.load().sequence_length)
     ap.add_argument("--epochs", type=int, default=120)
@@ -150,6 +152,8 @@ def main():
 
     if args.mode == "pooled":
         targets = {"A": args.out_a, "B": args.out_b}
+        if args.test_field:
+            targets = {args.test_field: targets[args.test_field]}
     else:
         tgt = "B" if args.source == "A" else "A"
         targets = {tgt: args.out}
@@ -195,7 +199,7 @@ def main():
             np.savez_compressed(os.path.join(out, f"predictions_fold{f + 1}.npz"), **recs[t].pop("_preds"))
             per_fold[t].append(recs[t])
     for t, out in targets.items():
-        write(out, per_fold[t], names, {"mode": args.mode, "trained_on": ["A", "B"] if args.mode == "pooled" else [args.source],
+        write(out, per_fold[t], names, {"mode": args.mode, "test_field_only": args.test_field, "trained_on": ["A", "B"] if args.mode == "pooled" else [args.source],
                                         "tested_on": t, "seed": args.seed, "aux_names": aux_names, "folds": args.folds})
         print("saved", out)
 
