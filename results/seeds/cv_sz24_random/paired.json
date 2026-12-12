@@ -257,21 +257,30 @@
     "unet_lstm_v2": {
       "runs": 20,
       "best_epoch_le_2": 0,
+      "near_uniform_runs": [],
       "kept_persistence_start": 0
     },
     "convlstm": {
       "runs": 20,
       "best_epoch_le_2": 0,
+      "near_uniform_runs": [
+        [
+          3,
+          1
+        ]
+      ],
       "kept_persistence_start": 0
     },
     "image_transformer": {
       "runs": 20,
       "best_epoch_le_2": 0,
+      "near_uniform_runs": [],
       "kept_persistence_start": 0
     },
     "unet_lstm_res": {
       "runs": 20,
       "best_epoch_le_2": 0,
+      "near_uniform_runs": [],
       "kept_persistence_start": 0
     }
   },

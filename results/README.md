@@ -39,8 +39,8 @@ Files in each design folder:
   best epoch, training time, parameter count.
 - `seed<k>/samples.npz`: per test sample and fold, the in-field MAE of every model
   and of persistence, the dates and the revisit gap.
-- `seed1/predictions_fold*.npz` (`cv/` and `cv_sz24/` only): the test forecasts of
-  seed 1, used for the example figures.
+- `median_run_fold*.npz` (`cv/` and `cv_sz24/` only): for each model and fold, the test
+  forecasts of the seed with the median MAE, used for the example figures.
 
 `seeds/change_skill.json` holds the class accuracy and F1 on pixels whose stress class
 changes, and the reliability of the ensemble drought probability, for every design.

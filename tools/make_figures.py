@@ -341,7 +341,7 @@ def fig_arch_transformer():
 
 
 # ------------------------------------------------------- training-based figures
-CV_DIR = os.path.join(REPO, "results", "seeds", "cv", "seed1")      # forecasts of training seed 1
+CV_DIR = os.path.join(REPO, "results", "seeds", "cv")   # median_run_fold*.npz: median-MAE seed per model and fold
 CV_MODELS = [("persistence", "Persistence"), ("unet_lstm_res", "Residual U-Net–LSTM"),
              ("unet_lstm_v2", "U-Net–LSTM"), ("convlstm", "ConvLSTM"), ("image_transformer", "Transformer")]
 
@@ -355,7 +355,7 @@ def cv_figures(n_examples=3, min_days_apart=30):
     """
     import datetime as dt
     from wren import waterstress
-    folds = sorted(f for f in os.listdir(CV_DIR) if f.startswith("predictions_fold"))
+    folds = sorted(f for f in os.listdir(CV_DIR) if f.startswith("median_run_fold"))
     zs = [np.load(os.path.join(CV_DIR, f)) for f in folds]
     y = np.concatenate([z["y"] for z in zs]).astype("float32")
     w = np.concatenate([z["w"] for z in zs])

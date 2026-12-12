@@ -107,6 +107,7 @@ def aggregate(design):
     samp = {m: [] for m in learned}; pers = []; gaps = []
     ens_fold = {m: [] for m in learned}
     ens_samp = {m: [] for m in learned}
+    flat = {m: [] for m in learned}                         # (seed, fold) of near-uniform forecasts
     kap = {m: [] for m in learned}; kap_p = []             # per fold: kappa per seed / persistence
     brier = {m: [] for m in learned}; brier_p = []          # per sample: drought Brier score
     for f in range(n_folds):
@@ -123,6 +124,11 @@ def aggregate(design):
             ens = np.mean([z[m].astype("float32") for z in zs], axis=0)[..., None]
             ens_fold[m].append(ev.masked_metrics(y, ens, wm))
             kap[m].append([stress_agree(y2, z[m].astype("float32"), w2) for z in zs])
+            obs_sd = np.mean([y2[i][w2[i]].std() for i in range(len(y2))])
+            for si, z in enumerate(zs):                     # in-field spread below a third of the observed
+                fz = z[m].astype("float32")
+                if np.mean([fz[i][w2[i]].std() for i in range(len(fz))]) < obs_sd / 3:
+                    flat[m].append([si + 1, f + 1])
             prob = np.mean([np.digitize(z[m].astype("float32"), TH) == 0 for z in zs], axis=0)
             brier[m].append([np.mean((prob[i][w2[i]] - od[i]) ** 2) for i in range(len(y2))])
             ens_samp[m].append(ev.per_sample_mae(y, ens, wm[..., 0] if wm.ndim == 4 else wm))
@@ -162,18 +168,25 @@ def aggregate(design):
         mae = np.array([[r["per_fold"][f]["metrics"][m]["mae"] for f in range(n_folds)] for r in runs])
         be = np.array([[r["per_fold"][f]["training"][m]["best_epoch"] for f in range(n_folds)] for r in runs])
         failures[m] = {"runs": int(mae.size), "best_epoch_le_2": int((be <= 2).sum()),
+                       "near_uniform_runs": flat[m],
                        "kept_persistence_start": int(sum(r["per_fold"][f]["training"][m].get("kept_init", False)
                                                          for r in runs for f in range(n_folds)))}
     json.dump({"order_share": order, "paired_vs_persistence": paired, "training": failures,
                "seeds": [os.path.basename(os.path.dirname(s)) for s in seeds]},
               open(os.path.join(out_dir, "paired.json"), "w"), indent=2)
 
-    # seed-1 forecasts of the main designs (example figures)
+    # representative forecasts of the main designs (example figures): for each model and
+    # fold, the forecasts of the seed whose MAE is the median of the five seeds
     if design in FULL:
-        sd = os.path.join(out_dir, os.path.basename(os.path.dirname(seeds[0])))
-        os.makedirs(sd, exist_ok=True)
         for f in range(n_folds):
-            shutil.copy(os.path.join(os.path.dirname(seeds[0]), f"predictions_fold{f + 1}.npz"), sd)
+            zs = [np.load(os.path.join(os.path.dirname(s), f"predictions_fold{f + 1}.npz")) for s in seeds]
+            rep = {k: zs[0][k] for k in ("y", "w", "last", "dates", "gap_days", "mae_persistence")}
+            for m in learned:
+                maes = [r["per_fold"][f]["metrics"][m]["mae"] for r in runs]
+                k = int(np.argsort(maes)[len(maes) // 2])
+                rep[m] = zs[k][m]; rep[f"mae_{m}"] = zs[k][f"mae_{m}"]
+                rep[f"seed_{m}"] = np.array(os.path.basename(os.path.dirname(seeds[k])))
+            np.savez_compressed(os.path.join(out_dir, f"median_run_fold{f + 1}.npz"), **rep)
     # small per-seed files for the repository
     for s in seeds:
         sd = os.path.join(out_dir, os.path.basename(os.path.dirname(s)))

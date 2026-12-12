@@ -130,11 +130,13 @@
     "unet_lstm_v2": {
       "runs": 20,
       "best_epoch_le_2": 3,
+      "near_uniform_runs": [],
       "kept_persistence_start": 0
     },
     "unet_lstm_res": {
       "runs": 20,
       "best_epoch_le_2": 7,
+      "near_uniform_runs": [],
       "kept_persistence_start": 0
     }
   },
