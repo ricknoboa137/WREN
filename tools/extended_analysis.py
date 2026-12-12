@@ -359,7 +359,7 @@ def main():
     }
     # (a) one stacked bar per scene, no interpolation across revisit gaps;
     # (b) mean fractions per meteorological season (December counted with the following winter)
-    fig, ax = plt.subplots(2, 1, figsize=(10, 6.2), gridspec_kw={"height_ratios": [1, 1.1], "hspace": 0.45})
+    fig, ax = plt.subplots(2, 1, figsize=(8, 5.4), gridspec_kw={"height_ratios": [1, 1.1], "hspace": 0.55})
     bottom = np.zeros(len(dts))
     for k in range(3):
         ax[0].bar(dts, fr[:, k], bottom=bottom, width=4, color=C.WATER_STRESS_COLORS[k],
@@ -390,11 +390,11 @@ def main():
         ax[1].bar(xs, vals[:, k], bottom=bottom, width=0.85, color=C.WATER_STRESS_COLORS[k], linewidth=0)
         bottom += vals[:, k]
     for g in groups:
-        ax[1].text(g[0], 1.02, f"n={g[4]}", ha="center", va="bottom", fontsize=7)
-    ax[1].set_xticks(xs); ax[1].set_xticklabels([g[2] for g in groups], fontsize=8)
+        ax[1].text(g[0], 1.02, str(g[4]), ha="center", va="bottom", fontsize=6.5)
+    ax[1].set_xticks(xs); ax[1].set_xticklabels([g[2] for g in groups], fontsize=6.5, rotation=90)
     for yv in sorted(set(syear)):
         xx = [g[0] for g in groups if g[1] == yv]
-        ax[1].text(np.mean(xx), -0.2, str(yv), ha="center", va="top", fontsize=10, transform=ax[1].get_xaxis_transform())
+        ax[1].text(np.mean(xx), -0.24, str(yv), ha="center", va="top", fontsize=9, transform=ax[1].get_xaxis_transform())
     ax[1].set_ylim(0, 1.1); ax[1].set_yticks([0, 0.25, 0.5, 0.75, 1.0]); ax[1].set_ylabel("Mean fraction of field")
     ax[1].set_title("(b) Seasonal means", loc="left", pad=14)
     for a in ax:

@@ -168,7 +168,7 @@ def fig_forecast_bar():
     """Walk-forward CV results (mean +/- std over folds) for both fields."""
     order = ["persistence", "unet_lstm_res", "unet_lstm_v2", "convlstm", "image_transformer", "climatology"]
     fig, ax = plt.subplots(2, 3, figsize=(12.5, 7.2))
-    for r, (run, field) in enumerate([("cv", "Field A (Csolnok)"), ("cv_sz24", "Field B (SZ-24)")]):
+    for r, (run, field) in enumerate([("cv", "Field A"), ("cv_sz24", "Field B")]):
         rows = _summary(run)
         for c, (key, ttl, fmt) in enumerate([("MAE", "Masked MAE (↓)", "{:.3f}"),
                                              ("PSNR", "Masked PSNR, dB (↑)", "{:.1f}"),
@@ -386,26 +386,44 @@ def cv_figures(n_examples=3, min_days_apart=30):
         fig.colorbar(im, ax=ax[r, :], shrink=0.85, pad=0.01, label="NDMI")
     save(fig, "fig_pred_compare.pdf")
 
+    # stress maps: the dates whose observed and persistence maps both have the most mixed
+    # classes (smaller of the two class entropies), at least min_days_apart apart
     th = waterstress.C.WATER_STRESS_THRESHOLDS
-    frac = np.array([[np.mean(np.digitize(y[i][w[i]], th) == c) for c in range(3)] for i in range(len(y))])
-    k = int(np.argmax(frac.min(axis=1)))
-    m = w[k]
-    fig, ax = plt.subplots(1, len(cols), figsize=(2.6 * len(cols), 3.2))
-    for a, (key, title) in zip(ax, cols):
-        img = y[k] if key == "y" else pred[key][k]
-        waterstress.plot_stress_map(waterstress.classify(np.where(m, img, np.nan), valid_mask=m),
-                                    ax=a, title=title)
-    leg = ax[0].get_legend()
+
+    def entropy(v):
+        q = np.array([np.mean(np.digitize(v, th) == c) for c in range(3)]); q = q[q > 0]
+        return float(-(q * np.log(q)).sum())
+
+    mix = np.array([min(entropy(y[i][w[i]]), entropy(pred["persistence"][i][w[i]])) for i in range(len(y))])
+    srows = []
+    for i in np.argsort(-mix):
+        if all(abs((day[i] - day[j]).days) >= min_days_apart for j in srows):
+            srows.append(int(i))
+        if len(srows) == 2:
+            break
+    srows = sorted(srows, key=lambda i: day[i])
+    fig, ax = plt.subplots(len(srows), len(cols), figsize=(2.3 * len(cols), 2.5 * len(srows) + 0.5))
+    for r, k in enumerate(srows):
+        m = w[k]
+        for c, (key, title) in enumerate(cols):
+            img = y[k] if key == "y" else pred[key][k]
+            waterstress.plot_stress_map(waterstress.classify(np.where(m, img, np.nan), valid_mask=m),
+                                        ax=ax[r, c], title=title if r == 0 else "")
+        ax[r, 0].set_ylabel(str(dates[k]), fontsize=9)
+        ax[r, 0].axis("on"); ax[r, 0].set_xticks([]); ax[r, 0].set_yticks([])
+        for s in ax[r, 0].spines.values():
+            s.set_visible(False)
+    leg = ax[0, 0].get_legend()
     handles = getattr(leg, "legend_handles", None) or leg.legendHandles
     labels = [tx.get_text() for tx in leg.get_texts()]
-    for a in ax:
+    for a in ax.ravel():
         if a.get_legend() is not None:
             a.get_legend().remove()
     fig.legend(handles, labels, loc="lower center", ncol=len(labels), fontsize=9, frameon=False)
-    fig.subplots_adjust(bottom=0.12)
-    fig.suptitle(f"Target date {dates[k]}", fontsize=10)
+    fig.subplots_adjust(bottom=0.1, hspace=0.08, wspace=0.05)
     save(fig, "fig_waterstress.pdf")
-    print("examples:", [str(dates[i]) for i in rows], "stress map:", str(dates[k]))
+    k = srows
+    print("examples:", [str(dates[i]) for i in rows], "stress maps:", [str(dates[i]) for i in k])
 
 
 def main():
