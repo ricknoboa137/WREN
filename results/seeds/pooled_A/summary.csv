@@ -1,0 +1,5 @@
+model,mae_mean,mae_sd_folds,mae_sd_seeds,mae_sd_within_fold,psnr_mean,psnr_sd_folds,psnr_sd_seeds,psnr_sd_within_fold,ssim_mean,ssim_sd_folds,ssim_sd_seeds,ssim_sd_within_fold,share_seeds_beating_persistence,share_runs_beating_persistence,n_seeds
+persistence,0.0431,0.0146,0.0,0.0,35.2325,2.74,0.0,0.0,0.8195,0.0655,0.0,0.0,0.0,0.0,5
+climatology,0.1644,0.0234,0.0,0.0,22.2375,1.0222,0.0,0.0,-0.0355,0.1995,0.0,0.0,0.0,0.0,5
+unet_lstm_v2,0.0519,0.0143,0.0015,0.0036,32.1645,1.8452,0.2535,0.666,0.7637,0.0481,0.0142,0.0253,0.0,0.0,5
+unet_lstm_res,0.0491,0.0116,0.0018,0.0032,33.461,1.7884,0.3877,0.6833,0.7853,0.0545,0.0174,0.021,0.0,0.15,5

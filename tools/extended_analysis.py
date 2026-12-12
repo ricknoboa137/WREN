@@ -62,6 +62,12 @@ def kappa(a, b, k=3):
     return float(po), float((po - pe) / (1 - pe)), cm
 
 
+def boxplot(ax, data, labels):
+    """Box plot with category labels (works with old and new Matplotlib)."""
+    ax.boxplot(data)
+    ax.set_xticks(range(1, len(labels) + 1)); ax.set_xticklabels(labels)
+
+
 def season(month):
     return {12: "DJF", 1: "DJF", 2: "DJF", 3: "MAM", 4: "MAM", 5: "MAM",
             6: "JJA", 7: "JJA", 8: "JJA"}.get(month, "SON")
@@ -191,7 +197,7 @@ def main():
 
     # Figure: monthly distribution of field-mean NDMI + acquisitions per month by level
     fig, ax = plt.subplots(1, 2, figsize=(10, 3.6), gridspec_kw={"width_ratios": [1.4, 1]})
-    ax[0].boxplot([fmean[months == mn] for mn in range(1, 13)], labels=[str(mn) for mn in range(1, 13)])
+    boxplot(ax[0], [fmean[months == mn] for mn in range(1, 13)], [str(mn) for mn in range(1, 13)])
     ax[0].axhline(0.0, color="#8c510a", lw=0.8, ls="--"); ax[0].axhline(0.2, color="#1a9850", lw=0.8, ls="--")
     ax[0].set_xlabel("Month"); ax[0].set_ylabel("Field NDMI"); ax[0].grid(alpha=0.3)
     yrs = sorted({d.year for d in dates})
@@ -334,9 +340,9 @@ def main():
     ax[0].set_xlabel("Days between last input and target"); ax[0].set_ylabel("Persistence MAE")
     ax[0].set_title(f"Spearman ρ = {rho:.2f}", fontsize=9); ax[0].grid(alpha=0.3)
     order = ["DJF", "MAM", "JJA", "SON"]
-    ax[1].boxplot([pmae_s[seas_lbl == s] for s in order], labels=order)
+    boxplot(ax[1], [pmae_s[seas_lbl == s] for s in order], order)
     ax[1].set_ylabel("Persistence MAE"); ax[1].set_xlabel("Season of target"); ax[1].grid(alpha=0.3)
-    ax[2].boxplot([pmae_s[~lvl_change], pmae_s[lvl_change]], labels=["same level", "level change"])
+    boxplot(ax[2], [pmae_s[~lvl_change], pmae_s[lvl_change]], ["same level", "level change"])
     ax[2].set_ylabel("Persistence MAE"); ax[2].set_xlabel("Processing level of input and target"); ax[2].grid(alpha=0.3)
     save(fig, "fig_persistence_error.pdf")
 
@@ -404,18 +410,19 @@ def main():
         return {"overall_accuracy": po, "kappa": kp, "drought_fraction_abs_error": float(fe)}
 
     agree = {k: fold_mean(lambda tes, v=v: agreement(yy[tes], v[tes], m[tes])) for k, v in base.items()}
-    cv_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "results", "cv")
-    learned = {"unet_lstm_res": "Residual U-Net--LSTM", "unet_lstm_v2": "U-Net--LSTM",
-               "convlstm": "ConvLSTM", "image_transformer": "Image transformer"}
-    if all(os.path.exists(os.path.join(cv_dir, f"predictions_fold{f + 1}.npz")) for f in range(len(folds))):
-        zs = [np.load(os.path.join(cv_dir, f"predictions_fold{f + 1}.npz")) for f in range(len(folds))]
-        for f, (z, tes) in enumerate(zip(zs, fold_test)):     # the saved folds must be these folds
-            assert len(z["y"]) == len(tes)
-            assert np.allclose(z["y"].astype("float32"), yy[tes], atol=2e-3)
+    # learned models: kappa per training seed (tools/aggregate_seeds.py), mean over seeds and folds
+    seeds_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "results", "seeds", "cv")
+    learned = {"unet_lstm_res": "Residual U-Net--LSTM", "unet_lstm_res_nogap": "Residual U-Net--LSTM, no gap",
+               "unet_lstm_v2": "U-Net--LSTM", "convlstm": "ConvLSTM", "image_transformer": "Image transformer"}
+    pj = os.path.join(seeds_dir, "paired.json")
+    if os.path.exists(pj):
+        pv = json.load(open(pj))["paired_vs_persistence"]
+        # the persistence kappa of the seed runs must equal the one computed here
+        assert abs(pv["unet_lstm_res"]["stress_kappa"]["persistence"] - agree["Persistence (last image)"]["kappa"]["mean"]) < 2e-3
         for key, label in learned.items():
-            vals = [agreement(z["y"].astype("float32"), z[key].astype("float32"), z["w"]) for z in zs]
-            agree[label] = {q: {"mean": round(float(np.mean([v[q] for v in vals])), 4),
-                                "std": round(float(np.std([v[q] for v in vals])), 4)} for q in vals[0]}
+            agree[label] = {q: {"mean": pv[key][s]["mean"], "std": pv[key][s]["sd_folds"], "std_seeds": pv[key][s]["sd_seeds"]}
+                            for q, s in (("overall_accuracy", "stress_accuracy"), ("kappa", "stress_kappa"),
+                                         ("drought_fraction_abs_error", "drought_fraction_error"))}
     RESULTS["stress_agreement_walk_forward"] = agree
 
     # threshold sensitivity of the persistence stress maps (all sequences)

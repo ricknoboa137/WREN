@@ -115,11 +115,16 @@ The 81 GB of raw Sentinel-2 GeoTIFFs are **not** committed; regenerate them with
 Everything below runs from the shipped `data/` (no raw rasters needed):
 
 ```bash
-# All training runs of the paper (Git Bash, GPU; about 1.5 h on an 8 GB laptop GPU)
-#   -> artifacts/models/{cv,cv_random,cv_filled,cv_sz24}/
-bash scripts/run_experiments.sh
+# All training runs of the paper (Git Bash, GPU; about 12 h on an 8 GB laptop GPU)
+#   -> artifacts/models/seeds/<design>/seed1..5/
+bash scripts/run_seeds.sh        # eight single-field designs, 5 seeds each
+bash scripts/run_transfer.sh     # pooled training on both fields and transfer
 
-# Figures + data analyses for the paper (regenerates into the WREN-Journal repo)
+# Summaries, ensembles, paired tests, change skill -> results/seeds/ (tf210 env)
+python tools/aggregate_seeds.py
+python tools/change_skill.py
+
+# Figures + data analyses for the paper (regenerates into the WREN-Journal repo; tf210 env)
 python tools/extended_analysis.py
 python tools/make_figures.py
 ```
@@ -127,19 +132,23 @@ python tools/make_figures.py
 `scripts/train_cv.py` evaluates persistence and climatology baselines against the
 U-Net–LSTM, the ConvLSTM, the spatiotemporal transformer and the residual U-Net–LSTM
 (`unet_lstm_res`: predicts the change from the last image and also receives the
-revisit gap), with weather + season conditioning, reporting masked MAE/PSNR/SSIM as
-mean ± std over the expanding-window folds. Options used for the experiments:
-`--split random` (shuffled sample folds, the leaky design), `--loss filled` (no mask
-in the loss), and `--cache/--weather-csv/--station` for the second field.
-`run_experiments.sh` runs all four; the finished results are copied to `results/`.
+revisit gap; `unet_lstm_res_nogap`: the same without the gap), with weather + season
+conditioning, reporting masked MAE/PSNR/SSIM per fold. Options used for the
+experiments: `--split random` (shuffled sample folds, the leaky design), `--loss filled`
+(no mask in the loss), `--no-weather` (season only), `--seed`, and
+`--cache/--weather-csv/--station` for the second field. Missing weather readings are
+filled with the mean of the training samples of the fold, in every segment. The
+residual models keep their untrained state (exact persistence) if no epoch improves
+the validation loss. `scripts/train_multi.py` trains on both fields together or on one
+field and tests on the other, with each field's own folds and a common date cutoff.
 
 Each run saves, per fold and model, the full Keras training history (loss and every
 metric per epoch), best epoch, training time and parameter count (`cv_results.json`),
 and the test predictions with dates, weather inputs, revisit gaps and per-sample errors
-(`predictions_fold*.npz`).
+(`predictions_fold*.npz`). See `results/README.md` for what is kept in the repository.
 
 **GPU:** the `tf210` env sees the GPU only if its `Library/bin` is on `PATH`
-(`run_experiments.sh` sets it). Without it TensorFlow silently falls back to CPU.
+(the run scripts set it). Without it TensorFlow silently falls back to CPU.
 
 ## Usage
 

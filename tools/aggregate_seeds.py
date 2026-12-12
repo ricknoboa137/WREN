@@ -33,6 +33,29 @@ from wren import evaluation as ev  # noqa: E402
 SRC = os.environ.get("WREN_SEEDS_SRC", os.path.join(REPO, "artifacts", "models", "seeds"))
 DST = os.environ.get("WREN_SEEDS_DST", os.path.join(REPO, "results", "seeds"))
 METRICS = ("mae", "psnr", "ssim")
+FULL = ("cv", "cv_sz24")          # designs whose seed-1 forecasts are kept in the repository
+TH = (0.0, 0.2)                    # stress thresholds (wren.config.WATER_STRESS_THRESHOLDS)
+
+
+def kappa3(a, b):
+    """Cohen's kappa of two 3-class label vectors."""
+    n = len(a)
+    if n == 0:
+        return np.nan
+    po = np.mean(a == b)
+    pe = sum(np.mean(a == k) * np.mean(b == k) for k in range(3))
+    return (po - pe) / (1 - pe) if pe < 1 else np.nan
+
+
+def stress_agree(y, f, w):
+    """Overall accuracy and kappa of the stress classes with all in-field pixels of a fold pooled,
+    and the mean absolute error of the drought fraction per sample (as tools/extended_analysis.py)."""
+    a, b = np.digitize(y[w], TH), np.digitize(f[w], TH)
+    fe = np.mean([abs(np.mean(np.digitize(f[i][w[i]], TH) == 0) - np.mean(np.digitize(y[i][w[i]], TH) == 0))
+                  for i in range(len(y))])
+    return np.array([np.mean(a == b), kappa3(a, b), fe])
+
+
 GAP_BINS = {"le5": (0, 5), "6to10": (6, 10), "gt10": (11, 9999)}
 
 
@@ -83,14 +106,26 @@ def aggregate(design):
     ens_rows, paired = {}, {}
     samp = {m: [] for m in learned}; pers = []; gaps = []
     ens_fold = {m: [] for m in learned}
+    ens_samp = {m: [] for m in learned}
+    kap = {m: [] for m in learned}; kap_p = []             # per fold: kappa per seed / persistence
+    brier = {m: [] for m in learned}; brier_p = []          # per sample: drought Brier score
     for f in range(n_folds):
         zs = [np.load(os.path.join(os.path.dirname(s), f"predictions_fold{f + 1}.npz")) for s in seeds]
         y = zs[0]["y"].astype("float32")[..., None]; wm = zs[0]["w"]
         pers.append(zs[0]["mae_persistence"]); gaps.append(zs[0]["gap_days"])
+        y2 = y[..., 0]; w2 = wm[..., 0] if wm.ndim == 4 else wm
+        last = zs[0]["last"].astype("float32")
+        kap_p.append(stress_agree(y2, last, w2))
+        od = [(np.digitize(y2[i][w2[i]], TH) == 0).astype(float) for i in range(len(y2))]
+        brier_p.append([np.mean(((np.digitize(last[i][w2[i]], TH) == 0) - od[i]) ** 2) for i in range(len(y2))])
         for m in learned:
             samp[m].append(np.mean([z[f"mae_{m}"] for z in zs], axis=0))
             ens = np.mean([z[m].astype("float32") for z in zs], axis=0)[..., None]
             ens_fold[m].append(ev.masked_metrics(y, ens, wm))
+            kap[m].append([stress_agree(y2, z[m].astype("float32"), w2) for z in zs])
+            prob = np.mean([np.digitize(z[m].astype("float32"), TH) == 0 for z in zs], axis=0)
+            brier[m].append([np.mean((prob[i][w2[i]] - od[i]) ** 2) for i in range(len(y2))])
+            ens_samp[m].append(ev.per_sample_mae(y, ens, wm[..., 0] if wm.ndim == 4 else wm))
     for m in learned:
         ens_rows[m] = {q: r4(np.mean([e[q] for e in ens_fold[m]])) for q in METRICS}
         ens_rows[m].update({f"{q}_sd_folds": r4(np.std([e[q] for e in ens_fold[m]])) for q in METRICS})
@@ -108,6 +143,17 @@ def aggregate(design):
             s = (G >= lo) & (G <= hi)
             res[k] = {"n": int(s.sum()), "model": r4(S[s].mean()), "persistence": r4(P[s].mean()),
                       "p": float(f"{wilcoxon(S[s], P[s]).pvalue:.3g}") if s.sum() > 5 else None}
+        E = np.concatenate(ens_samp[m])
+        res["ensemble_all"] = {"n": int(len(E)), "model": r4(E.mean()), "persistence": r4(P.mean()),
+                               "p": float(f"{wilcoxon(E, P).pvalue:.3g}"), "share_better": r4(np.mean(E < P))}
+        K = np.array(kap[m]); KP = np.array(kap_p)               # folds x seeds x 3, folds x 3
+        for j, q in enumerate(("stress_accuracy", "stress_kappa", "drought_fraction_error")):
+            res[q] = {"mean": r4(K[..., j].mean()), "sd_folds": r4(K[..., j].mean(axis=1).std()),
+                      "sd_seeds": r4(K[..., j].mean(axis=0).std()), "persistence": r4(KP[:, j].mean()),
+                      "persistence_sd_folds": r4(KP[:, j].std())}
+        Bm = np.concatenate(brier[m]); Bp = np.concatenate(brier_p)
+        res["drought_brier_ensemble"] = {"model": r4(Bm.mean()), "persistence": r4(Bp.mean()),
+                                         "p": float(f"{wilcoxon(Bm, Bp).pvalue:.3g}"), "share_better": r4(np.mean(Bm < Bp))}
         paired[m] = res
 
     # failed runs: best epoch <= 2 and MAE above the mean of that model + 2 SD over all runs
@@ -122,6 +168,12 @@ def aggregate(design):
                "seeds": [os.path.basename(os.path.dirname(s)) for s in seeds]},
               open(os.path.join(out_dir, "paired.json"), "w"), indent=2)
 
+    # seed-1 forecasts of the main designs (example figures)
+    if design in FULL:
+        sd = os.path.join(out_dir, os.path.basename(os.path.dirname(seeds[0])))
+        os.makedirs(sd, exist_ok=True)
+        for f in range(n_folds):
+            shutil.copy(os.path.join(os.path.dirname(seeds[0]), f"predictions_fold{f + 1}.npz"), sd)
     # small per-seed files for the repository
     for s in seeds:
         sd = os.path.join(out_dir, os.path.basename(os.path.dirname(s)))

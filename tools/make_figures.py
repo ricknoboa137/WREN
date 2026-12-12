@@ -3,7 +3,7 @@
 Usage (from repo root, with the project env):
     python tools/make_figures.py
 
-The forecast figures are drawn from the walk-forward results in results/cv/
+The forecast figures are drawn from the five-seed results in results/seeds/
 (written by scripts/train_cv.py); nothing is trained here except the small soil MLP.
 
 Figures are vector PDFs so they scale cleanly in the paper. The manuscript is kept in a
@@ -11,6 +11,7 @@ separate repository (WREN-Journal); set WREN_PAPER_DIR if it is not next to this
 """
 from __future__ import annotations
 
+import json
 import os
 import sys
 
@@ -139,9 +140,28 @@ COLORS = {"persistence": "#7f7f7f", "unet_lstm_v2": "#1f77b4", "convlstm": "#2ca
           "image_transformer": "#d62728", "unet_lstm_res": "#ff7f0e", "climatology": "#9467bd"}
 
 
+SEEDS_DIR = os.path.join(RESULTS_DIR, "seeds")
+
+
 def _summary(run):
+    """Seed results of one design: mean over 5 seeds and 4 folds; SD over folds of the seed means."""
     import csv
-    return {r["model"]: r for r in csv.DictReader(open(os.path.join(RESULTS_DIR, run, "cv_summary.csv")))}
+    out = {}
+    for r in csv.DictReader(open(os.path.join(SEEDS_DIR, run, "summary.csv"))):
+        out[r["model"]] = {f"{q.upper()}_{s}": r[f"{q}_{k}"] for q in ("mae", "psnr", "ssim")
+                           for s, k in (("mean", "mean"), ("std", "sd_folds"), ("sdseed", "sd_seeds"))}
+    return out
+
+
+def _seed_mae(run, key):
+    """Per-sample MAE averaged over the seeds (persistence: identical in every seed), and the gaps."""
+    import glob
+    files = sorted(glob.glob(os.path.join(SEEDS_DIR, run, "seed*", "samples.npz")))
+    zs = [np.load(f) for f in files]
+    folds = sorted({k.split("_")[0] for k in zs[0].files})
+    e = np.concatenate([np.mean([z[f"{f}_{key}"] for z in zs], axis=0) for f in folds])
+    g = np.concatenate([zs[0][f"{f}_gap_days"] for f in folds])
+    return e, g
 
 
 def fig_forecast_bar():
@@ -202,13 +222,11 @@ def fig_experiments():
     ax[1].set_ylabel("Masked MAE (walk-forward)"); ax[1].legend(fontsize=7)
     ax[1].set_title("(b) Loss during training", fontsize=10)
 
-    bins = [(0, 5), (6, 10), (11, 20), (21, 999)]
-    names = ["≤5", "6–10", "11–20", ">20"]
+    bins = [(0, 5), (6, 10), (11, 999)]
+    names = ["≤5", "6–10", ">10"]
     for run, ls, field in [("cv", "-", "A"), ("cv_sz24", "--", "B")]:
-        zs = [np.load(os.path.join(RESULTS_DIR, run, f"predictions_fold{k}.npz")) for k in range(1, 5)]
-        g = np.concatenate([z["gap_days"] for z in zs])
         for key, col in [("mae_persistence", COLORS["persistence"]), ("mae_unet_lstm_res", "#2ca02c")]:
-            e = np.concatenate([z[key] for z in zs])
+            e, g = _seed_mae(run, key)
             ax[2].plot(names, [e[(g >= lo) & (g <= hi)].mean() for lo, hi in bins], ls, marker="o", color=col,
                        label=f"{'Persistence' if key == 'mae_persistence' else 'Residual U-Net–LSTM'}, field {field}")
     ax[2].set_xlabel("Days since the last image"); ax[2].set_ylabel("Masked MAE (test folds)")
@@ -219,10 +237,38 @@ def fig_experiments():
     save(fig, "fig_experiments.pdf")
 
 
+def fig_change_skill():
+    """(a) Class accuracy on pixels whose stress class changes, single seeds vs the 5-seed ensemble;
+    (b) reliability of the ensemble drought probability (U-Net-LSTM models)."""
+    cs = json.load(open(os.path.join(SEEDS_DIR, "change_skill.json")))
+    models = ["unet_lstm_res", "unet_lstm_v2", "convlstm", "image_transformer"]
+    fig, ax = plt.subplots(1, 2, figsize=(11, 3.9))
+    x = np.arange(len(models)); wd = 0.2
+    for i, (run, f, col) in enumerate([("cv", "A", "#1f77b4"), ("cv_sz24", "B", "#e6550d")]):
+        for j, (tag, alpha, lab) in enumerate([("single_seed_mean", 0.45, "single run"), ("ensemble", 1.0, "5-seed ensemble")]):
+            v = [cs[run]["models"][m][tag]["acc_changed"] for m in models]
+            ax[0].bar(x + (2 * i + j - 1.5) * wd, v, wd, color=col, alpha=alpha, label=f"Field {f}, {lab}")
+    ax[0].set_xticks(x); ax[0].set_xticklabels([LABELS[m] for m in models], fontsize=8)
+    ax[0].set_ylabel("Class accuracy on changed pixels")
+    ax[0].set_title("(a) Pixels whose stress class changes (persistence: 0)", fontsize=10)
+    ax[0].legend(fontsize=7); ax[0].grid(alpha=0.3, axis="y")
+    ax[1].plot([0, 1], [0, 1], "k--", lw=1)
+    for run, f, ls in [("cv", "A", "-"), ("cv_sz24", "B", "--")]:
+        for m in ("unet_lstm_res", "unet_lstm_v2"):
+            rel = cs[run]["models"][m]["reliability"]
+            ax[1].plot([r["p"] for r in rel], [r["observed"] for r in rel], ls, marker="o", color=COLORS[m],
+                       label=f"{LABELS[m].replace(chr(10), ' ')}, field {f}")
+    ax[1].set_xlabel("Drought probability (share of seeds)"); ax[1].set_ylabel("Observed drought frequency")
+    ax[1].set_title("(b) Reliability of the ensemble drought probability", fontsize=10)
+    ax[1].legend(fontsize=7); ax[1].grid(alpha=0.3)
+    fig.tight_layout()
+    save(fig, "fig_change_skill.pdf")
+
+
 def fig_learning_curves(run="cv", fold=3):
     """Training and validation loss of each model in one fold (from the saved history)."""
     import json
-    d = json.load(open(os.path.join(RESULTS_DIR, run, "cv_results.json"), encoding="utf-8"))
+    d = json.load(open(os.path.join(SEEDS_DIR, run, "seed1", "cv_results.json"), encoding="utf-8"))
     h = d["per_fold"][fold]["history"]
     fig, ax = plt.subplots(1, len(h), figsize=(3.2 * len(h), 3.0), sharey=True)
     for a, (m, hm) in zip(ax, h.items()):
@@ -295,7 +341,7 @@ def fig_arch_transformer():
 
 
 # ------------------------------------------------------- training-based figures
-CV_DIR = os.path.join(REPO, "results", "cv")
+CV_DIR = os.path.join(REPO, "results", "seeds", "cv", "seed1")      # forecasts of training seed 1
 CV_MODELS = [("persistence", "Persistence"), ("unet_lstm_res", "Residual U-Net–LSTM"),
              ("unet_lstm_v2", "U-Net–LSTM"), ("convlstm", "ConvLSTM"), ("image_transformer", "Transformer")]
 
@@ -369,6 +415,7 @@ def main():
     fig_soil_scatter(items, daily, cfg, cols)
     fig_forecast_bar()
     fig_experiments()
+    fig_change_skill()
     fig_arch_unet()
     fig_arch_transformer()
     cv_figures()
