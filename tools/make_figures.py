@@ -129,13 +129,15 @@ def fig_soil_scatter(items, daily, cfg, cols):
     res["n_train"], res["n_val"] = int(len(Xtr)), int(len(Xva))
     with open(os.path.join(FIGDIR, "soil_results.json"), "w", encoding="utf-8") as fh:
         json.dump(res, fh, indent=2)
+    label = {"soil_moisture": ("Soil moisture", "% vol."), "soil_temperature": ("Soil temperature", "°C")}
     fig, ax = plt.subplots(1, 2, figsize=(9, 4.3))
     for j, nm in enumerate(names):
         ax[j].scatter(yva[:, j], pred[:, j], alpha=0.7, edgecolor="k", linewidth=0.3)
         lo, hi = min(yva[:, j].min(), pred[:, j].min()), max(yva[:, j].max(), pred[:, j].max())
         ax[j].plot([lo, hi], [lo, hi], "k--", lw=1)
-        ax[j].set_xlabel("observed"); ax[j].set_ylabel("predicted")
-        ax[j].set_title(f"{nm} (R$^2$={r2_score(yva[:, j], pred[:, j]):.2f})")
+        title, unit = label.get(nm, (nm, ""))
+        ax[j].set_xlabel(f"Observed ({unit})"); ax[j].set_ylabel(f"Predicted ({unit})")
+        ax[j].set_title(f"{title} (MLP, R$^2$ = {r2_score(yva[:, j], pred[:, j]):.2f})", fontsize=10)
     save(fig, "fig_soil_scatter.pdf")
 
 
@@ -306,7 +308,7 @@ def _arrow(ax, p1, p2, style="-|>", color="#333", rad=0.0):
 
 
 def fig_arch_unet():
-    fig, ax = plt.subplots(figsize=(11, 3.9)); ax.set_xlim(0, 12.3); ax.set_ylim(0, 4.4); ax.axis("off")
+    fig, ax = plt.subplots(figsize=(11, 3.9)); ax.set_xlim(0, 12.3); ax.set_ylim(0, 4.6); ax.axis("off")
     enc = "#cfe8ff"; bott = "#ffe6b3"; dec = "#d6f5d6"; io = "#eeeeee"
     y, h = 1.9, 1.2
     boxes = [((0.2, y), 1.8, "NDMI\nsequence\n(S×H×W×1)", io),
@@ -322,7 +324,7 @@ def fig_arch_unet():
         _arrow(ax, (x0 + w0, y + h / 2), (x1, y + h / 2))
     # single skip arc encoder -> decoder
     _arrow(ax, (3.15, y + h), (9.35, y + h), style="->", color="#888", rad=-0.32)
-    ax.text(6.2, 3.95, "skip connections (last input frame)", color="#888", fontsize=8, ha="center")
+    ax.text(6.2, 4.3, "skip connections (last input frame)", color="#888", fontsize=8, ha="center")
     # aux conditioning
     _box(ax, (6.3, 0.35), 1.8, 0.85, "aux vector\n(weather+DOY)", io)
     _arrow(ax, (7.2, 1.2), (7.2, y), color="#b5651d")

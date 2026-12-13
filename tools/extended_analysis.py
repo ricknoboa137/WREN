@@ -118,7 +118,7 @@ def main():
     from rasterio.plot import plotting_extent
     hu_path = os.path.join(os.path.dirname(cfg.paths.shapefile),
                            "hungary_administrative_boundaries_national_polygon.shp")
-    fig, ax = plt.subplots(1, 2, figsize=(10, 4.2), gridspec_kw={"width_ratios": [1, 1.25]})
+    fig, ax = plt.subplots(1, 3, figsize=(13, 4.2), gridspec_kw={"width_ratios": [1, 1, 1], "wspace": 0.35})
     if not os.path.exists(hu_path):
         raise FileNotFoundError(f"national boundary for the study-area inset not found: {hu_path}")
     hu = gpd.read_file(hu_path)
@@ -127,28 +127,31 @@ def main():
     ax[0].plot(geom.centroid.x, geom.centroid.y, marker="*", color="#d62728", ms=14)
     ax[0].annotate("A", (geom.centroid.x, geom.centroid.y), xytext=(6, 4), textcoords="offset points", fontsize=10)
     fb = gpd.read_file(os.path.join(os.path.dirname(cfg.paths.shapefile), "SZ_24_EOV.shp"))
-    cb = (fb.set_crs("EPSG:23700") if fb.crs is None else fb.to_crs("EPSG:23700")).geometry.union_all().centroid
-    ax[0].plot(cb.x, cb.y, marker="*", color="#1f77b4", ms=14)
+    geom_b = (fb.set_crs("EPSG:23700") if fb.crs is None else fb.to_crs("EPSG:23700")).geometry.union_all()
+    cb = geom_b.centroid
+    ax[0].plot(cb.x, cb.y, marker="*", color="#d62728", ms=14)
     ax[0].annotate("B", (cb.x, cb.y), xytext=(6, -10), textcoords="offset points", fontsize=10)
     RESULTS["field_b_distance_km"] = round(float(np.hypot(cb.x - geom.centroid.x, cb.y - geom.centroid.y)) / 1000, 1)
     ax[0].set_title("Location in Hungary", fontsize=10); ax[0].set_xticks([]); ax[0].set_yticks([])
     ax[0].set_aspect("equal")
-    k = int(np.argmax([d.month == 5 for d in dates]))           # a spring scene
-    src_path = items[k]["filepath"]
-    minx, miny, maxx, maxy = geom.bounds
-    pad = 1200
-    with rasterio.open(src_path) as src:
-        win = rasterio.windows.from_bounds(minx - pad, miny - pad, maxx + pad, max(maxy, st_x) + pad, src.transform)
-        arr = src.read(1, window=win)
-        ext = plotting_extent(arr, src.window_transform(win))
-    im = ax[1].imshow(arr, cmap="winter", vmin=-0.4, vmax=0.6, extent=ext)
-    gpd.GeoSeries([geom]).boundary.plot(ax=ax[1], color="#d62728", lw=1.5)
-    ax[1].plot(st_y, st_x, marker="^", color="#ff7f0e", mec="k", ms=10, label="Weather station")
-    ax[1].legend(loc="lower right", fontsize=8)
-    ax[1].set_title(f"Field boundary on NDMI ({dates[k]})", fontsize=10)
-    ax[1].set_xlabel("EOV easting (m)"); ax[1].set_ylabel("EOV northing (m)")
-    ax[1].ticklabel_format(style="plain", useOffset=False); ax[1].tick_params(labelsize=7)
-    fig.colorbar(im, ax=ax[1], shrink=0.8, label="NDMI")
+    # one scene per field on the same date (2021-05-04), stored in the repository
+    scene_dir = os.path.join(os.path.dirname(os.path.dirname(cfg.paths.shapefile)), "ndmi", "study_area")
+    for j, (name, g, color) in enumerate([("A", geom, "#d62728"), ("B", geom_b, "#d62728")], start=1):
+        with rasterio.open(os.path.join(scene_dir, f"field_{name}_20210504.tif")) as src:
+            arr = src.read(1, masked=True).filled(np.nan)
+            ext = plotting_extent(src)
+        im = ax[j].imshow(arr, cmap="winter", vmin=-0.4, vmax=0.6, extent=ext)
+        gpd.GeoSeries([g]).boundary.plot(ax=ax[j], color=color, lw=1.8)
+        if name == "A":
+            ax[j].plot(st_y, st_x, marker="^", color="#ff7f0e", mec="k", ms=10, ls="", label="Weather station")
+            ax[j].legend(loc="lower left", fontsize=8)
+        ax[j].set_xlim(ext[0], ext[1]); ax[j].set_ylim(ext[2], ext[3])
+        ax[j].set_title(f"Field {name} on NDMI (2021-05-04)", fontsize=10)
+        ax[j].set_xlabel("EOV easting (m)")
+        ax[j].ticklabel_format(style="plain", useOffset=False); ax[j].tick_params(labelsize=7)
+        ax[j].xaxis.set_major_locator(plt.MaxNLocator(4))
+    ax[1].set_ylabel("EOV northing (m)")
+    fig.colorbar(im, ax=ax[1:], shrink=0.8, label="NDMI")
     save(fig, "fig_study_area.pdf")
 
     # ---------------------------------------------------------- field statistics
