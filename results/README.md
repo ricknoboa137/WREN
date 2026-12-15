@@ -18,6 +18,16 @@ How they were made (Git Bash, from the repository root, GPU environment as in th
     python tools/change_skill.py cv cv_sz24   # skill on stress-class changes, ensemble probability
     python tools/transfer_overlap.py # transfer error inside and outside the training field's outline
 
+The horizon benchmark (weather inputs v2, 1 to 6 images ahead) and the decomposed forecaster:
+
+    python scripts/download_extra_weather.py --station Csolnok --out data/weather/csolnok_extra_daily.csv
+    python scripts/download_extra_weather.py --station Pusztaszabolcs --out data/weather/pusztaszabolcs_extra_daily.csv
+    bash scripts/run_horizons.sh     # deep models, 5 seeds, both fields, about 11 h on the GPU
+    python tools/aggregate_seeds.py  # adds results/seeds/v2_*
+    CUDA_VISIBLE_DEVICES=-1 python tools/pixel_model.py --field A --horizons 1,2,3,4,6   # about 1 h each
+    CUDA_VISIBLE_DEVICES=-1 python tools/pixel_model.py --field B --horizons 1,2,3,4,6
+    CUDA_VISIBLE_DEVICES=-1 python tools/horizon_analysis.py   # skill vs horizon, tests, figure
+
 The full test forecasts of every seed are written to `artifacts/models/seeds/`
 (about 1 GB, not in git). The repository keeps everything the figures and tables need.
 
@@ -32,6 +42,9 @@ The full test forecasts of every seed are written to `artifacts/models/seeds/`
 | `pooled_A/`, `pooled_B/` | A, B | trained on both fields | training on both fields |
 | `pooled_B_own_cutoff/` | B | trained on both fields, cutoff set by field B's test block | training on both fields |
 | `transfer_BtoA/`, `transfer_AtoB/` | A, B | trained on the other field | transfer |
+| `v2_cv/`, `v2_cv_sz24/` | A, B | weather inputs v2 (station record plus rain, soil profile, drought index, water deficit; see `wren.weather.AUX_V2`), one image ahead | horizon benchmark |
+| `v2_cv[_sz24]_h{2,3,4,6}/` | A, B | the same, 2 to 6 images ahead (U-Net-LSTM, residual, transformer) | horizon benchmark |
+| `v2_cv[_sz24]_h{2,3,4,6}_convlstm/` | A, B | the same for ConvLSTM | horizon benchmark |
 
 Files in each design folder:
 
@@ -63,3 +76,18 @@ on the test field and persistence.
 `single_seed_v1/` holds an earlier single-seed run (seed 42) of the first six designs,
 made before missing weather readings were filled with the training mean. It is kept for
 reference only and is not used in the paper.
+
+## Horizon benchmark and decomposed forecaster
+
+`pixel/<design>/` (design `cv`, `cv_h2`, ..., `cv_sz24_h6`; written by `tools/pixel_model.py`):
+the decomposed forecaster (field-mean shift by ridge regression, then the pixel deviation by
+gradient boosting) and its reference variants, on the same folds and test samples as the deep
+models. `summary.json` holds per-fold metrics and the settings chosen on validation;
+`samples.npz` holds per test sample the in-field MAE of each variant and seed, the observed and
+last images, the decomposed forecast and its stress-class probabilities.
+
+`horizons/` (written by `tools/horizon_analysis.py`): `summary.json` with, per field and
+horizon, MAE, skill against persistence, folds better than persistence, the Newey-West (HAC)
+paired test, skill by lead time, and drought Brier scores against smoothed persistence;
+`horizon_table.csv`; and `deep_samples_<field>_h<h>.npz`, the per-sample MAE and Brier score
+of the deep models' seed ensembles, so the figure can be redrawn without `artifacts/`.

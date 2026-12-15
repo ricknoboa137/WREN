@@ -64,7 +64,7 @@ def make_conditioned_sequences(
         items: List[Dict], daily, station_name: str, sequence_length: int = 3,
         weather_cols: Sequence[str] = ("air_temperature", "relative_humidity",
                                        "soil_moisture", "soil_temperature"),
-        impute: bool = True
+        impute: bool = True, horizon: int = 1
         ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, List[str]]:
     """Build inputs for the *conditioned* NDMI forecaster.
 
@@ -81,10 +81,12 @@ def make_conditioned_sequences(
     Returns ``(X, aux, y, sample_weights, aux_names)`` where
     ``X`` is ``(N, seq, H, W, 1)``, ``aux`` is ``(N, len(weather_cols)+2)``,
     ``y`` is ``(N, H, W, 1)`` and ``sample_weights`` is ``(N, H, W)``.
+    ``horizon`` is the number of acquisitions ahead: 1 is the next image, 2 the
+    one after it, and so on (the last input is always ``sequence_length - 1``).
     """
     imgs = [it["ndmi"] for it in items]
-    if len(imgs) < sequence_length + 1:
-        raise ValueError(f"Need at least {sequence_length + 1} images, got {len(imgs)}.")
+    if len(imgs) < sequence_length + horizon:
+        raise ValueError(f"Need at least {sequence_length + horizon} images, got {len(imgs)}.")
 
     sub = daily[daily["station_name"] == station_name]
     lut = {(int(r["year"]), int(r["month"]), int(r["day"])): [float(r[c]) for c in weather_cols]
@@ -92,11 +94,11 @@ def make_conditioned_sequences(
 
     aux_names = list(weather_cols) + ["doy_sin", "doy_cos"]
     X, aux, y, w = [], [], [], []
-    for i in range(len(imgs) - sequence_length):
+    for i in range(len(imgs) - sequence_length - horizon + 1):
         seq = imgs[i:i + sequence_length]
-        target = imgs[i + sequence_length]
+        target = imgs[i + sequence_length - 1 + horizon]
         last_in = items[i + sequence_length - 1]      # most recent observation
-        tgt = items[i + sequence_length]              # date we forecast for
+        tgt = items[i + sequence_length - 1 + horizon]   # date we forecast for
         wvals = lut.get((last_in["year"], last_in["month"], last_in["day"]),
                         [np.nan] * len(weather_cols))
         doy = _day_of_year(tgt["year"], tgt["month"], tgt["day"])

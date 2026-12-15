@@ -1,0 +1,134 @@
+{
+  "order_share": {},
+  "paired_vs_persistence": {
+    "convlstm": {
+      "all": {
+        "n": 106,
+        "model": 0.1347,
+        "persistence": 0.0776,
+        "p": 1.89e-08,
+        "share_better": 0.2736,
+        "p_hac": 0.00055,
+        "lag1_autocorr_diff": 0.7062
+      },
+      "le5": {
+        "n": 5,
+        "model": 0.1083,
+        "persistence": 0.0545,
+        "p": null
+      },
+      "6to10": {
+        "n": 27,
+        "model": 0.1277,
+        "persistence": 0.0452,
+        "p": 2.09e-07
+      },
+      "gt10": {
+        "n": 74,
+        "model": 0.1391,
+        "persistence": 0.091,
+        "p": 0.000164
+      },
+      "ensemble_all": {
+        "n": 106,
+        "model": 0.127,
+        "persistence": 0.0776,
+        "p": 9.7e-06,
+        "share_better": 0.3585,
+        "p_hac": 0.00432,
+        "lag1_autocorr_diff": 0.6996
+      },
+      "stress_accuracy": {
+        "mean": 0.5638,
+        "sd_folds": 0.2044,
+        "sd_seeds": 0.0786,
+        "persistence": 0.7534,
+        "persistence_sd_folds": 0.1474
+      },
+      "stress_kappa": {
+        "mean": 0.089,
+        "sd_folds": 0.1284,
+        "sd_seeds": 0.0512,
+        "persistence": 0.3386,
+        "persistence_sd_folds": 0.1036
+      },
+      "drought_fraction_error": {
+        "mean": 0.3275,
+        "sd_folds": 0.1783,
+        "sd_seeds": 0.0835,
+        "persistence": 0.115,
+        "persistence_sd_folds": 0.0352
+      },
+      "drought_brier_ensemble": {
+        "model": 0.2002,
+        "persistence": 0.1199,
+        "p": 0.000349,
+        "share_better": 0.3019
+      }
+    }
+  },
+  "training": {
+    "convlstm": {
+      "runs": 20,
+      "best_epoch_le_2": 4,
+      "near_uniform_runs": [
+        [
+          1,
+          1
+        ],
+        [
+          2,
+          1
+        ],
+        [
+          3,
+          1
+        ],
+        [
+          5,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          3,
+          2
+        ],
+        [
+          5,
+          2
+        ],
+        [
+          1,
+          3
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          3,
+          3
+        ],
+        [
+          4,
+          3
+        ],
+        [
+          5,
+          3
+        ]
+      ],
+      "kept_persistence_start": 0
+    }
+  },
+  "seeds": [
+    "seed1",
+    "seed2",
+    "seed3",
+    "seed4",
+    "seed5"
+  ]
+}

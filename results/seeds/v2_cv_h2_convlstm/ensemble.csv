@@ -1,0 +1,2 @@
+model,MAE,PSNR,SSIM,MAE_sd_folds
+convlstm,0.1095,26.315,0.4162,0.0377

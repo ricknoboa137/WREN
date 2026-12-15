@@ -108,6 +108,15 @@ drought-monitoring network, the nearest one to SZ-24 (15.3 km), 2020-10-29 to
 2026-12-10. Regenerate with `scripts/download_weather.py --station Pusztaszabolcs
 --fromdate 2020-10-01 --csv <new csv with the header row>`.
 
+## Extra station variables: `weather/*_extra_daily.csv`
+
+`csolnok_extra_daily.csv` and `pusztaszabolcs_extra_daily.csv` (2020-10-01 to 2026-12-13, one
+row per day) add, from the same drought-monitoring network: daily precipitation (sum of the
+hourly record; empty on days with fewer than 20 hourly readings), soil moisture at 20, 30, 45,
+60 and 75 cm, the network's drought index, and the soil water deficit at 35 and 80 cm.
+`wren.weather.load_daily_table` joins them to the daily station file. Regenerate with
+`scripts/download_extra_weather.py --station <name> --out <csv>`.
+
 ## Licensing / provenance
 
 Sentinel-2 imagery is Copernicus open data. The weather data are published freely

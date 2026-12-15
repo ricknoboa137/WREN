@@ -61,11 +61,11 @@ def load_items(npz_path):
     return items
 
 
-def build_model(name, in_shape, aux_dim):
+def build_model(name, in_shape, aux_dim, extra_gap=True):
     if name == "unet_lstm_res_nogap":
         return models.build_unet_lstm_v2(in_shape, 1, aux_dim, residual=True)
     if name == "unet_lstm_res":
-        return models.build_unet_lstm_v2(in_shape, 1, aux_dim + 1, residual=True)
+        return models.build_unet_lstm_v2(in_shape, 1, aux_dim + int(extra_gap), residual=True)
     if name == "unet_lstm_v2":
         return models.build_unet_lstm_v2(in_shape, 1, aux_dim)
     if name == "convlstm":
@@ -77,12 +77,25 @@ def build_model(name, in_shape, aux_dim):
     raise ValueError(f"unknown model {name}")
 
 
-def gap_feature(items_seg, seq):
+def gap_feature(items_seg, seq, horizon=1):
     """Days between the last input image and the target, scaled by 30 days."""
     import datetime as dt
     d = [dt.date(it["year"], it["month"], it["day"]) for it in items_seg]
-    return np.array([[(d[i + seq] - d[i + seq - 1]).days / 30.0]
-                     for i in range(len(d) - seq)], dtype="float32")
+    return np.array([[(d[i + seq - 1 + horizon] - d[i + seq - 1]).days / 30.0]
+                     for i in range(len(d) - seq - horizon + 1)], dtype="float32")
+
+
+def aux_v2_segment(items_seg, table, seq, horizon=1):
+    """weather.AUX_V2 + target day of year (sin, cos) for every sample of a segment."""
+    import datetime as dt
+    d = [dt.date(it["year"], it["month"], it["day"]) for it in items_seg]
+    out = []
+    for i in range(len(d) - seq - horizon + 1):
+        L, T = i + seq - 1, i + seq - 1 + horizon
+        doy = d[T].timetuple().tm_yday
+        out.append(weather.aux_v2(table, d[L - 1], d[L], d[T])
+                   + [np.sin(2 * np.pi * doy / 365.0), np.cos(2 * np.pi * doy / 365.0)])
+    return np.array(out, dtype="float32")
 
 
 def random_folds(n_samples, n_folds, val_n, seed=42):
@@ -114,10 +127,16 @@ def main():
     ap.add_argument("--no-weather", action="store_true")
     ap.add_argument("--standardize-aux", action="store_true",
                     help="z-score the weather columns with the mean and SD of the training samples")
+    ap.add_argument("--aux", choices=["v1", "v2"], default="v1",
+                    help="v1: four station variables on the last image date (the original design); "
+                         "v2: weather.AUX_V2 (adds rain, the soil profile, the drought index and the gap), "
+                         "standardized with the training samples")
     ap.add_argument("--folds", type=int, default=4)
     ap.add_argument("--val-items", type=int, default=24)
     ap.add_argument("--initial-frac", type=float, default=0.5)
     ap.add_argument("--seq", type=int, default=cfg.sequence_length)
+    ap.add_argument("--horizon", type=int, default=1,
+                    help="acquisitions ahead: 1 = next image (the main design)")
     ap.add_argument("--epochs", type=int, default=60)
     ap.add_argument("--patience", type=int, default=10)
     ap.add_argument("--batch", type=int, default=4)
@@ -139,6 +158,13 @@ def main():
                                   initial_frac=args.initial_frac, val_items=args.val_items)
     print(f"{len(items)} scenes, {args.folds} folds, seq={args.seq}, aux=full+season, "
           f"split={args.split}, loss={args.loss}, station={args.station}")
+    H = args.horizon
+    if args.aux == "v2":
+        if args.split != "walk" or args.no_weather or args.standardize_aux:
+            raise SystemExit("--aux v2 is implemented for the walk-forward split with weather")
+        table = weather.load_daily_table(args.weather_csv)
+    if H != 1 and args.split != "walk":
+        raise SystemExit("--horizon is only implemented for the walk-forward split")
     if args.split == "random":
         # Pool every sequence of the record, then shuffle samples into folds.
         Xa, aa, ya, wa, _ = ev.build_segment(items, daily, args.station, args.seq, FULL_WEATHER, impute=False)
@@ -164,16 +190,25 @@ def main():
             tr_items = items[fr["train"][0]:fr["train"][1]]
             va_items = items[fr["val"][0]:fr["val"][1]]
             te_items = items[fr["test"][0]:fr["test"][1]]
-            Xtr, atr, ytr, wtr, aux_names = ev.build_segment(tr_items, daily, args.station, args.seq, FULL_WEATHER, impute=False)
-            Xva, ava, yva, wva, _ = ev.build_segment(va_items, daily, args.station, args.seq, FULL_WEATHER, impute=False)
-            Xte, ate, yte, wte, _ = ev.build_segment(te_items, daily, args.station, args.seq, FULL_WEATHER, impute=False)
-            gtr, gva, gte = (gap_feature(s, args.seq) for s in (tr_items, va_items, te_items))
-            te_dates = [f"{it['year']}-{it['month']:02d}-{it['day']:02d}" for it in te_items[args.seq:]]
+            Xtr, atr, ytr, wtr, aux_names = ev.build_segment(tr_items, daily, args.station, args.seq, FULL_WEATHER, impute=False, horizon=H)
+            Xva, ava, yva, wva, _ = ev.build_segment(va_items, daily, args.station, args.seq, FULL_WEATHER, impute=False, horizon=H)
+            Xte, ate, yte, wte, _ = ev.build_segment(te_items, daily, args.station, args.seq, FULL_WEATHER, impute=False, horizon=H)
+            gtr, gva, gte = (gap_feature(s, args.seq, H) for s in (tr_items, va_items, te_items))
+            te_dates = [f"{it['year']}-{it['month']:02d}-{it['day']:02d}" for it in te_items[args.seq - 1 + H:]]
+            if args.aux == "v2":
+                atr, ava, ate = (aux_v2_segment(s, table, args.seq, H) for s in (tr_items, va_items, te_items))
+                aux_names = list(weather.AUX_V2) + ["doy_sin", "doy_cos"]
             rec = {"fold": fi, "train": dr(tr_items), "val": dr(va_items), "test": dr(te_items)}
         # Missing weather readings: the mean of the training samples, for every segment.
         missing = {k: int(np.isnan(a).any(axis=1).sum()) for k, a in (("train", atr), ("val", ava), ("test", ate))}
         fill = np.nan_to_num(np.nanmean(atr, axis=0), nan=0.0)
         atr, ava, ate = (np.where(np.isnan(a), fill, a).astype("float32") for a in (atr, ava, ate))
+        if args.aux == "v2":                    # every column but the season encoding
+            nw = atr.shape[1] - 2
+            mu, sd = atr[:, :nw].mean(axis=0), atr[:, :nw].std(axis=0) + 1e-6
+            atr, ava, ate = (np.concatenate([(a[:, :nw] - mu) / sd, a[:, nw:]], axis=1).astype("float32")
+                             for a in (atr, ava, ate))
+            rec["aux_standardization"] = {"mean": mu.round(4).tolist(), "sd": sd.round(4).tolist()}
         if args.standardize_aux:                # weather columns only; the season encoding is already in [-1, 1]
             nw = atr.shape[1] - 2
             mu, sd = atr[:, :nw].mean(axis=0), atr[:, :nw].std(axis=0) + 1e-6
@@ -199,8 +234,8 @@ def main():
 
         for name in model_names:
             tf.keras.backend.clear_session()
-            model = models.compile_unet_lstm(build_model(name, Xtr.shape[1:], aux_dim))
-            use_gap = name == "unet_lstm_res"
+            model = models.compile_unet_lstm(build_model(name, Xtr.shape[1:], aux_dim, extra_gap=args.aux == "v1"))
+            use_gap = name == "unet_lstm_res" and args.aux == "v1"     # v2 has the gap in the vector
             init_w = model.get_weights()
             init_val = None
             if name.startswith("unet_lstm_res"):      # the untrained residual model is persistence
@@ -246,7 +281,7 @@ def main():
             summary[name][metric] = {"mean": mu, "std": sd}
 
     results = {"n_scenes": len(items), "folds": args.folds, "seq": args.seq,
-               "split": args.split, "loss": args.loss, "seed": args.seed, "no_weather": bool(args.no_weather), "standardize_aux": bool(args.standardize_aux), "station": args.station, "cache": os.path.basename(args.cache),
+               "split": args.split, "horizon": args.horizon, "aux": args.aux, "loss": args.loss, "seed": args.seed, "no_weather": bool(args.no_weather), "standardize_aux": bool(args.standardize_aux), "station": args.station, "cache": os.path.basename(args.cache),
                "aux_names": aux_names, "per_fold": per_fold, "summary": summary}
     with open(os.path.join(args.out, "cv_results.json"), "w") as fh:
         json.dump(results, fh, indent=2)
