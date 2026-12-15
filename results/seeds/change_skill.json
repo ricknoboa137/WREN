@@ -45,6 +45,16 @@
             "p": 0.0001
           }
         },
+        "hac_vs_smoothed_persistence": {
+          "robust": {
+            "mean_diff": 0.00565,
+            "p": 0.244
+          },
+          "sd": {
+            "mean_diff": -0.0002,
+            "p": 0.974
+          }
+        },
         "brier_drought_single_seed": 0.0685,
         "spread_error_corr": 0.1646,
         "reliability": [
@@ -111,6 +121,16 @@
           "sd": {
             "median_diff": 0.0358,
             "p": 0.0
+          }
+        },
+        "hac_vs_smoothed_persistence": {
+          "robust": {
+            "mean_diff": 0.13321,
+            "p": 0.000299
+          },
+          "sd": {
+            "mean_diff": 0.12735,
+            "p": 0.000612
           }
         },
         "brier_drought_single_seed": 0.3324,
@@ -181,6 +201,16 @@
             "p": 0.0044
           }
         },
+        "hac_vs_smoothed_persistence": {
+          "robust": {
+            "mean_diff": 0.0456,
+            "p": 0.0131
+          },
+          "sd": {
+            "mean_diff": 0.03975,
+            "p": 0.035
+          }
+        },
         "brier_drought_single_seed": 0.115,
         "spread_error_corr": 0.0767,
         "reliability": [
@@ -249,6 +279,16 @@
             "p": 0.0003
           }
         },
+        "hac_vs_smoothed_persistence": {
+          "robust": {
+            "mean_diff": 0.01092,
+            "p": 0.0364
+          },
+          "sd": {
+            "mean_diff": 0.00506,
+            "p": 0.467
+          }
+        },
         "brier_drought_single_seed": 0.0679,
         "spread_error_corr": -0.0477,
         "reliability": [
@@ -315,6 +355,16 @@
           "sd": {
             "median_diff": -0.0041,
             "p": 0.0001
+          }
+        },
+        "hac_vs_smoothed_persistence": {
+          "robust": {
+            "mean_diff": 0.00743,
+            "p": 0.0922
+          },
+          "sd": {
+            "mean_diff": 0.00158,
+            "p": 0.802
           }
         },
         "brier_drought_single_seed": 0.0647,
@@ -476,6 +526,16 @@
             "p": 0.0
           }
         },
+        "hac_vs_smoothed_persistence": {
+          "robust": {
+            "mean_diff": -0.00158,
+            "p": 0.596
+          },
+          "sd": {
+            "mean_diff": -0.00661,
+            "p": 0.139
+          }
+        },
         "brier_drought_single_seed": 0.0554,
         "spread_error_corr": 0.0615,
         "reliability": [
@@ -542,6 +602,16 @@
           "sd": {
             "median_diff": 0.0034,
             "p": 0.0
+          }
+        },
+        "hac_vs_smoothed_persistence": {
+          "robust": {
+            "mean_diff": 0.02551,
+            "p": 0.000124
+          },
+          "sd": {
+            "mean_diff": 0.02048,
+            "p": 0.00153
           }
         },
         "brier_drought_single_seed": 0.1663,
@@ -612,6 +682,16 @@
             "p": 0.9362
           }
         },
+        "hac_vs_smoothed_persistence": {
+          "robust": {
+            "mean_diff": 0.03136,
+            "p": 0.0214
+          },
+          "sd": {
+            "mean_diff": 0.02633,
+            "p": 0.0633
+          }
+        },
         "brier_drought_single_seed": 0.0996,
         "spread_error_corr": 0.1852,
         "reliability": [
@@ -680,6 +760,16 @@
             "p": 0.0
           }
         },
+        "hac_vs_smoothed_persistence": {
+          "robust": {
+            "mean_diff": -0.00023,
+            "p": 0.945
+          },
+          "sd": {
+            "mean_diff": -0.00527,
+            "p": 0.268
+          }
+        },
         "brier_drought_single_seed": 0.0542,
         "spread_error_corr": 0.1269,
         "reliability": [
@@ -746,6 +836,16 @@
           "sd": {
             "median_diff": -0.0008,
             "p": 0.0
+          }
+        },
+        "hac_vs_smoothed_persistence": {
+          "robust": {
+            "mean_diff": 0.00191,
+            "p": 0.496
+          },
+          "sd": {
+            "mean_diff": -0.00312,
+            "p": 0.478
           }
         },
         "brier_drought_single_seed": 0.0559,

@@ -26,7 +26,7 @@ The horizon benchmark (weather inputs v2, 1 to 6 images ahead) and the decompose
     python tools/aggregate_seeds.py  # adds results/seeds/v2_*
     CUDA_VISIBLE_DEVICES=-1 python tools/pixel_model.py --field A --horizons 1,2,3,4,6   # about 1 h each
     CUDA_VISIBLE_DEVICES=-1 python tools/pixel_model.py --field B --horizons 1,2,3,4,6
-    CUDA_VISIBLE_DEVICES=-1 python tools/horizon_analysis.py   # skill vs horizon, tests, figure
+    CUDA_VISIBLE_DEVICES=-1 python tools/horizon_analysis.py   # skill vs horizon, references, tests, figures
 
 The full test forecasts of every seed are written to `artifacts/models/seeds/`
 (about 1 GB, not in git). The repository keeps everything the figures and tables need.
@@ -87,7 +87,13 @@ models. `summary.json` holds per-fold metrics and the settings chosen on validat
 last images, the decomposed forecast and its stress-class probabilities.
 
 `horizons/` (written by `tools/horizon_analysis.py`): `summary.json` with, per field and
-horizon, MAE, skill against persistence, folds better than persistence, the Newey-West (HAC)
-paired test, skill by lead time, and drought Brier scores against smoothed persistence;
-`horizon_table.csv`; and `deep_samples_<field>_h<h>.npz`, the per-sample MAE and Brier score
-of the deep models' seed ensembles, so the figure can be redrawn without `artifacts/`.
+horizon, the MAE of every model and of the seasonal references (anomaly persistence and damped
+anomaly persistence) per fold and on average, skill against persistence and against anomaly
+persistence, folds better than persistence, the Newey-West (HAC) paired tests (max(default, 2h)
+lags) and Holm-adjusted p-values over the 90 table entries, skill by lead time, and drought
+Brier scores with Newey-West tests against smoothed persistence and smoothed anomaly
+persistence; `horizon_table.csv` (the paper's table), `per_fold.csv`, `lead_time.csv`,
+`settings.csv` (ridge penalty and shrinkage factors chosen on validation per fold),
+`reliability.json` (reliability diagram data); and `deep_samples_<field>_h<h>.npz`, the
+per-sample MAE and Brier score of the deep models' seed ensembles, so the figures can be
+redrawn without `artifacts/`.

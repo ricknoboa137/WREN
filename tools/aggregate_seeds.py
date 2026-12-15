@@ -27,11 +27,15 @@ import numpy as np
 from scipy.stats import wilcoxon, t as t_dist
 
 
-def hac_test(d):
+def hac_test(d, lags=None):
     """Mean of the paired differences d (in date order) with a Newey-West standard error,
-    which allows for autocorrelation between consecutive samples. Returns (p, lag-1 autocorrelation)."""
+    which allows for autocorrelation between consecutive samples. Returns (p, lag-1 autocorrelation).
+    lags: Bartlett window; default floor(4 (n/100)^(2/9)). Forecasts h steps ahead share up to
+    h - 1 changes, so the horizon benchmark passes lags = max(default, 2h)."""
     d = np.asarray(d, float); n = len(d); e = d - d.mean()
     L = int(np.floor(4 * (n / 100) ** (2 / 9)))
+    if lags is not None:
+        L = max(L, int(lags))
     v = e @ e / n
     for k in range(1, L + 1):
         v += 2 * (1 - k / (L + 1)) * (e[k:] @ e[:-k]) / n

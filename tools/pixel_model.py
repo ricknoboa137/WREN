@@ -1,13 +1,13 @@
 """Decomposed NDMI forecaster: a field-level change model plus a per-pixel deviation model.
 
-More than half of the persistence error of the next image is a shift of the whole
+A third to two thirds of the persistence error of the next image is a shift of the whole
 field (the field-mean change between the last image and the target); the rest is
 the spatial pattern of the change. The forecaster therefore has two stages:
 
   1. field shift: ridge regression of the field-mean change m_T - m_L on a few
-     field-level predictors (recent field-mean changes, the anomaly of the last
+     field-level predictors (the last two field-mean changes, the anomaly of the last
      field mean from a seasonal climatology, the climatological change to the
-     target date, the revisit gap, the day of year, and station weather on and
+     target date, the gap to the target, the day of year, and station weather on and
      before the last image date). One row per sample: 100-200 rows per fold.
   2. pixel deviation: histogram gradient boosting of each in-field pixel's change
      minus the field-mean change, on pixel features (last three values, their
@@ -22,9 +22,10 @@ falls back to persistence. The folds, segments, horizons and masks are those of
 scripts/train_cv.py; the test block is never seen. Reference variants: "shift"
 (stage 1 only), "pixel" (gradient boosting of the full change of each pixel, no
 decomposition), and "_wx" versions of shift and decomposed that also use the
-station weather between the last image and the target date. That is future
-weather: it stands for a perfect weather forecast and is reported as an upper
-bound, not as a forecast.
+station records between the last image and the target date (weather, and the changes of
+soil moisture, drought index and water deficit). These are observed after the forecast
+date, so the variants are oracle-input references, not forecasts; tuned on the same small
+validation block, they are not an upper bound and can be worse than the plain model.
 
 Water-stress probabilities (thresholds 0.0 and 0.2) are centered on the decomposed
 forecast with a normal error whose spread is the robust SD (1.4826 x MAD) of the

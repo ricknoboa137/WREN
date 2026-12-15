@@ -21,7 +21,8 @@ five training seeds of a design as an ensemble:
                         the one-step change of the in-field pixels over the scene pairs whose
                         later image precedes the first test target of the fold (robust MAD
                         estimate, and the plain standard deviation). Per-sample Brier scores
-                        of the ensembles are compared with it by a Wilcoxon signed-rank test.
+                        of the ensembles are compared with it by a Newey-West t-test of the mean
+                        difference (and, for reference, a Wilcoxon signed-rank test).
                         Also the mean of the last three images, the seasonal climatology (per-pixel
                         mean of the fold's training targets within +-30 days of year) and a damped
                         persistence, clim + phi (last - clim), with clim the per-pixel mean of the
@@ -49,6 +50,8 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO)
 from wren import config as C  # noqa: E402
 from wren.evaluation import walk_forward_folds  # noqa: E402
+sys.path.insert(0, os.path.join(REPO, "tools"))
+from aggregate_seeds import hac_test  # noqa: E402
 
 SRC = os.environ.get("WREN_SEEDS_SRC", os.path.join(REPO, "artifacts", "models", "seeds"))
 OUT = os.path.join(os.environ.get("WREN_SEEDS_DST", os.path.join(REPO, "results", "seeds")), "change_skill.json")
@@ -202,6 +205,10 @@ def design_skill(design):
             bs = per_sample((prob - obs_drought) ** 2)
             out["wilcoxon_vs_smoothed_persistence"] = {
                 tag: {"median_diff": r4(np.median(bs - rb)), "p": r4(wilcoxon(bs, rb).pvalue)}
+                for tag, rb in ref_brier.items()}
+            # samples are in date order, so the Newey-West test applies (main test in the paper)
+            out["hac_vs_smoothed_persistence"] = {
+                tag: {"mean_diff": round(float(np.mean(bs - rb)), 5), "p": hac_test(bs - rb)[0]}
                 for tag, rb in ref_brier.items()}
         out["brier_drought_single_seed"] = r4(np.mean([np.mean(((cls(F[s]) == 0) - obs_drought) ** 2)
                                                        for s in range(len(F))]))
