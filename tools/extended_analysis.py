@@ -365,7 +365,9 @@ def main():
     for yv in yrs[1:]:
         ax[0].axvline(pd.Timestamp(yv, 1, 1), color="0.3", lw=0.8, ls=":")
     ax[0].set_ylim(0, 1); ax[0].set_ylabel("Fraction of field")
-    ax[0].set_xlim(dts.min() - pd.Timedelta(days=6), dts.max() + pd.Timedelta(days=6))
+    # start at 1 January of the first year so that its year tick is drawn
+    ax[0].set_xlim(min(dts.min(), pd.Timestamp(dts.min().year, 1, 1)) - pd.Timedelta(days=6),
+                   dts.max() + pd.Timedelta(days=6))
     ax[0].set_title("(a) Individual scenes", loc="left")
     ax[0].legend(loc="lower center", bbox_to_anchor=(0.5, 1.12), ncol=3, frameon=False)
 
