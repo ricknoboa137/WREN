@@ -145,6 +145,24 @@ def main():
         if name == "A":
             ax[j].plot(st_y, st_x, marker="^", color="#ff7f0e", mec="k", ms=10, ls="", label="Weather station")
             ax[j].legend(loc="lower left", fontsize=8)
+        else:
+            # the Pusztaszabolcs station lies outside the scene: mark it on the panel edge in its
+            # direction from the field centroid, with its distance
+            import pandas as _pd
+            sb = _pd.read_csv(os.path.join(os.path.dirname(cfg.paths.weather_csv), "pusztaszabolcs_weather_daily.csv"),
+                             nrows=1)
+            sbx, sby = float(sb.station_eovy.iloc[0]), float(sb.station_eovx.iloc[0])   # easting, northing
+            dkm = float(np.hypot(sbx - cb.x, sby - cb.y)) / 1000
+            RESULTS["field_b_station_km"] = round(dkm, 1)
+            ux, uy = (sbx - cb.x) / (dkm * 1000), (sby - cb.y) / (dkm * 1000)
+            hx, hy = 0.44 * (ext[1] - ext[0]), 0.44 * (ext[3] - ext[2])     # stay inside the frame
+            t = min(hx / abs(ux) if ux else np.inf, hy / abs(uy) if uy else np.inf)
+            mx, my = (ext[0] + ext[1]) / 2 + t * ux, (ext[2] + ext[3]) / 2 + t * uy
+            ax[j].plot(mx, my, marker="^", color="#ff7f0e", mec="k", ms=10, ls="",
+                       label=f"Weather station\n({dkm:.1f} km away)")
+            ax[j].annotate("", xy=(mx, my), xytext=(cb.x, cb.y),
+                           arrowprops=dict(arrowstyle="-|>", color="#ff7f0e", lw=1.2, ls="--"))
+            ax[j].legend(loc="lower left", fontsize=8)
         ax[j].set_xlim(ext[0], ext[1]); ax[j].set_ylim(ext[2], ext[3])
         ax[j].set_title(f"Field {name} on NDMI (2021-05-04)", fontsize=10)
         ax[j].set_xlabel("EOV easting (m)")
