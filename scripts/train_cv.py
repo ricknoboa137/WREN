@@ -93,8 +93,10 @@ def aux_v2_segment(items_seg, table, seq, horizon=1):
     for i in range(len(d) - seq - horizon + 1):
         L, T = i + seq - 1, i + seq - 1 + horizon
         doy = d[T].timetuple().tm_yday
-        out.append(weather.aux_v2(table, d[L - 1], d[L], d[T])
-                   + [np.sin(2 * np.pi * doy / 365.0), np.cos(2 * np.pi * doy / 365.0)])
+        v = weather.aux_v2(table, d[max(L - 1, 0)], d[L], d[T])
+        if L == 0:   # one-image input: no earlier image in the segment, so the rain since it is unknown
+            v[weather.AUX_V2.index("rain_since_previous")] = float("nan")
+        out.append(v + [np.sin(2 * np.pi * doy / 365.0), np.cos(2 * np.pi * doy / 365.0)])
     return np.array(out, dtype="float32")
 
 
