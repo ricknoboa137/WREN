@@ -56,6 +56,13 @@ from wren import weather  # noqa: E402
 FIELDS = {"A": ("data/ndmi/ndmi_csolnok_l2a.npz", "data/weather/csolnok_weather_daily.csv", "cv"),
           "B": ("data/ndmi/ndmi_sz24.npz", "data/weather/pusztaszabolcs_weather_daily.csv", "cv_sz24")}
 SEQ, T1, T2 = 3, 0.0, 0.2
+# --history 1 drops every input taken from the two earlier images (their values, changes,
+# field means and gaps) and keeps the samples of the three-image design, so both are
+# scored on the same targets.
+HIST = 3
+P_KEEP1 = [0, 5, 6, 7]                       # x0, x0 - field mean, pixel train mean, x0 - pixel mean
+S_DROP1 = {1, 2, 3, 5, 6}                     # m1, m2, m0 - m1, gap_1, gap_2
+F_DROP1 = 2                                   # last two field-mean changes in the shift table
 
 
 def load(field):
@@ -107,6 +114,9 @@ def features(ndmi, fp, dates, w, pairs, ctx, future_wx):
             scal += weather.interval_summary(w, dL, dT)
         S = np.tile(np.asarray(scal, dtype="float32"), (npx, 1))
         P = np.column_stack([x0, x1, x2, x0 - x1, x1 - x2, x0 - m0, ctx["pix_mean"], x0 - ctx["pix_mean"]])
+        if HIST == 1:
+            P = P[:, P_KEEP1]
+            S = S[:, [k for k in range(S.shape[1]) if k not in S_DROP1]]
         rows.append(np.hstack([P, S]).astype("float32"))
         tgt.append(ndmi[T][fp] - x0)
         base.append(x0)
@@ -155,7 +165,7 @@ def field_table(ndmi, fp, dates, w, pairs, ctx, future_wx):
         r += known(w, dates[L - 1], dL, dT)
         if future_wx:
             r += weather.interval_summary(w, dL, dT)
-        X.append(r)
+        X.append(r[F_DROP1:] if HIST == 1 else r)
         y.append(ndmi[T][fp].mean() - ms[0])
     return np.array(X, dtype="float64"), np.array(y)
 
@@ -191,7 +201,8 @@ def run(field, h, seeds, max_rows, out_root):
     design = FIELDS[field][2] + ("" if h == 1 else f"_h{h}")
     out = os.path.join(out_root, design)
     os.makedirs(out, exist_ok=True)
-    res = {"field": field, "horizon": h, "seeds": seeds, "max_rows": max_rows, "pixel_features": FEAT_NAMES,
+    res = {"field": field, "horizon": h, "seeds": seeds, "max_rows": max_rows, "history": HIST,
+           "pixel_features": FEAT_NAMES if HIST == 3 else [n for k, n in enumerate(FEAT_NAMES) if (k < 8 and k in P_KEEP1) or (k >= 8 and k - 8 not in S_DROP1)],
            "future_weather_features": [f"next_{n}" for n in INT_NAMES], "per_fold": []}
     keep = {}
     gbm = lambda s: HistGradientBoostingRegressor(loss="absolute_error", learning_rate=0.05, max_iter=400,
@@ -301,7 +312,11 @@ def main():
     ap.add_argument("--seeds", default="1,2,3,4,5")
     ap.add_argument("--max-rows", type=int, default=300000)
     ap.add_argument("--out", default=os.path.join(ROOT, "results", "pixel"))
+    ap.add_argument("--history", type=int, choices=[1, 3], default=3,
+                    help="input images whose values enter the features (1 = last image only)")
     a = ap.parse_args()
+    global HIST
+    HIST = a.history
     seeds = [int(s) for s in a.seeds.split(",")]
     for h in (int(x) for x in a.horizons.split(",")):
         t0 = time.time()
