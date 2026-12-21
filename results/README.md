@@ -42,6 +42,7 @@ The full test forecasts of every seed are written to `artifacts/models/seeds/`
 | `v2_cv[_sz24]_h{2,3,4,6}/` | A, B | the same, 2 to 6 images ahead (U-Net-LSTM, residual, transformer) | horizon benchmark |
 | `v2_cv[_sz24]_h{2,3,4,6}_convlstm/` | A, B | the same for ConvLSTM | horizon benchmark |
 | `cv_seq1/`, `cv_sz24_seq1/` | A, B | one input image instead of three (`--seq 1`, `scripts/run_seq1.sh`); compared with `cv/` and `cv_sz24/` on their shared test targets in `seq1_vs_seq3.txt` (`tools/compare_seq1.py`) | not yet in the paper |
+| `v2_cv_seq1*/`, `v2_cv_sz24_seq1*/` | A, B | one input image with the 14-value vector at horizons 1, 2, 3, 4 and 6 (`scripts/run_horizons_seq1.sh`); compared with the matching `v2_*` horizon designs in `seq1_vs_seq3.txt` | not yet in the paper |
 
 Files in each design folder:
 
@@ -91,4 +92,4 @@ persistence; `horizon_table.csv` (the paper's table), `per_fold.csv`, `lead_time
 per-sample MAE and Brier score of the deep models' seed ensembles, so the figures can be
 redrawn without `artifacts/`.
 
-`pixel_hist1/` holds the decomposed forecaster with the last image as its only image input (`tools/pixel_model.py --history 1`), one image ahead, on the same test samples as `pixel/cv` and `pixel/cv_sz24`; not yet in the paper.
+`pixel_hist1/` holds the tree models with the last image as their only image input (`tools/pixel_model.py --history 1`), at horizons 1, 2, 3, 4 and 6, on the same test samples as the matching `pixel/` designs. `pixel_hist1/hist1_vs_hist3.txt` compares the two (`tools/compare_hist1.py`). Not yet in the paper.

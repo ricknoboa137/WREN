@@ -1,0 +1,370 @@
+{
+  "order_share": {
+    "unet_lstm_v2<unet_lstm_res": 0.2,
+    "unet_lstm_v2<image_transformer": 0.8,
+    "unet_lstm_v2<convlstm": 0.8,
+    "unet_lstm_res<image_transformer": 1.0,
+    "unet_lstm_res<convlstm": 1.0,
+    "image_transformer<convlstm": 1.0
+  },
+  "paired_vs_persistence": {
+    "unet_lstm_v2": {
+      "all": {
+        "n": 114,
+        "model": 0.1049,
+        "persistence": 0.0814,
+        "p": 0.000836,
+        "share_better": 0.386,
+        "p_hac": 0.0328,
+        "lag1_autocorr_diff": 0.6915
+      },
+      "le5": {
+        "n": 5,
+        "model": 0.0971,
+        "persistence": 0.0545,
+        "p": null
+      },
+      "6to10": {
+        "n": 27,
+        "model": 0.1072,
+        "persistence": 0.0452,
+        "p": 4.57e-06
+      },
+      "gt10": {
+        "n": 82,
+        "model": 0.1046,
+        "persistence": 0.095,
+        "p": 0.369
+      },
+      "ensemble_all": {
+        "n": 114,
+        "model": 0.0988,
+        "persistence": 0.0814,
+        "p": 0.0437,
+        "share_better": 0.4211,
+        "p_hac": 0.133,
+        "lag1_autocorr_diff": 0.7004
+      },
+      "stress_accuracy": {
+        "mean": 0.6996,
+        "sd_folds": 0.1668,
+        "sd_seeds": 0.0165,
+        "persistence": 0.744,
+        "persistence_sd_folds": 0.1214
+      },
+      "stress_kappa": {
+        "mean": 0.2831,
+        "sd_folds": 0.1742,
+        "sd_seeds": 0.0119,
+        "persistence": 0.3482,
+        "persistence_sd_folds": 0.1316
+      },
+      "drought_fraction_error": {
+        "mean": 0.1881,
+        "sd_folds": 0.1105,
+        "sd_seeds": 0.0331,
+        "persistence": 0.1314,
+        "persistence_sd_folds": 0.0394
+      },
+      "drought_brier_ensemble": {
+        "model": 0.1554,
+        "persistence": 0.1371,
+        "p": 0.601,
+        "share_better": 0.5
+      }
+    },
+    "unet_lstm_res": {
+      "all": {
+        "n": 114,
+        "model": 0.0925,
+        "persistence": 0.0814,
+        "p": 0.00645,
+        "share_better": 0.3947,
+        "p_hac": 0.0468,
+        "lag1_autocorr_diff": 0.5864
+      },
+      "le5": {
+        "n": 5,
+        "model": 0.0715,
+        "persistence": 0.0545,
+        "p": null
+      },
+      "6to10": {
+        "n": 27,
+        "model": 0.0691,
+        "persistence": 0.0452,
+        "p": 0.00153
+      },
+      "gt10": {
+        "n": 82,
+        "model": 0.1015,
+        "persistence": 0.095,
+        "p": 0.291
+      },
+      "ensemble_all": {
+        "n": 114,
+        "model": 0.0881,
+        "persistence": 0.0814,
+        "p": 0.261,
+        "share_better": 0.4649,
+        "p_hac": 0.241,
+        "lag1_autocorr_diff": 0.5801
+      },
+      "stress_accuracy": {
+        "mean": 0.712,
+        "sd_folds": 0.1287,
+        "sd_seeds": 0.0202,
+        "persistence": 0.744,
+        "persistence_sd_folds": 0.1214
+      },
+      "stress_kappa": {
+        "mean": 0.2878,
+        "sd_folds": 0.1356,
+        "sd_seeds": 0.0415,
+        "persistence": 0.3482,
+        "persistence_sd_folds": 0.1316
+      },
+      "drought_fraction_error": {
+        "mean": 0.1607,
+        "sd_folds": 0.055,
+        "sd_seeds": 0.0253,
+        "persistence": 0.1314,
+        "persistence_sd_folds": 0.0394
+      },
+      "drought_brier_ensemble": {
+        "model": 0.1342,
+        "persistence": 0.1371,
+        "p": 0.389,
+        "share_better": 0.5088
+      }
+    },
+    "image_transformer": {
+      "all": {
+        "n": 114,
+        "model": 0.1218,
+        "persistence": 0.0814,
+        "p": 1.86e-09,
+        "share_better": 0.2018,
+        "p_hac": 3.78e-05,
+        "lag1_autocorr_diff": 0.6615
+      },
+      "le5": {
+        "n": 5,
+        "model": 0.1252,
+        "persistence": 0.0545,
+        "p": null
+      },
+      "6to10": {
+        "n": 27,
+        "model": 0.1072,
+        "persistence": 0.0452,
+        "p": 3.73e-07
+      },
+      "gt10": {
+        "n": 82,
+        "model": 0.1264,
+        "persistence": 0.095,
+        "p": 4.79e-05
+      },
+      "ensemble_all": {
+        "n": 114,
+        "model": 0.1161,
+        "persistence": 0.0814,
+        "p": 1.98e-07,
+        "share_better": 0.2456,
+        "p_hac": 0.000646,
+        "lag1_autocorr_diff": 0.6692
+      },
+      "stress_accuracy": {
+        "mean": 0.6164,
+        "sd_folds": 0.1149,
+        "sd_seeds": 0.0507,
+        "persistence": 0.744,
+        "persistence_sd_folds": 0.1214
+      },
+      "stress_kappa": {
+        "mean": 0.1526,
+        "sd_folds": 0.1294,
+        "sd_seeds": 0.0286,
+        "persistence": 0.3482,
+        "persistence_sd_folds": 0.1316
+      },
+      "drought_fraction_error": {
+        "mean": 0.2428,
+        "sd_folds": 0.0743,
+        "sd_seeds": 0.0616,
+        "persistence": 0.1314,
+        "persistence_sd_folds": 0.0394
+      },
+      "drought_brier_ensemble": {
+        "model": 0.1636,
+        "persistence": 0.1371,
+        "p": 1.86e-06,
+        "share_better": 0.193
+      }
+    },
+    "convlstm": {
+      "all": {
+        "n": 114,
+        "model": 0.1618,
+        "persistence": 0.0814,
+        "p": 2.79e-12,
+        "share_better": 0.1754,
+        "p_hac": 2.35e-06,
+        "lag1_autocorr_diff": 0.6877
+      },
+      "le5": {
+        "n": 5,
+        "model": 0.117,
+        "persistence": 0.0545,
+        "p": null
+      },
+      "6to10": {
+        "n": 27,
+        "model": 0.163,
+        "persistence": 0.0452,
+        "p": 1.49e-08
+      },
+      "gt10": {
+        "n": 82,
+        "model": 0.1641,
+        "persistence": 0.095,
+        "p": 2.64e-07
+      },
+      "ensemble_all": {
+        "n": 114,
+        "model": 0.1514,
+        "persistence": 0.0814,
+        "p": 5.99e-10,
+        "share_better": 0.2281,
+        "p_hac": 7.06e-05,
+        "lag1_autocorr_diff": 0.6882
+      },
+      "stress_accuracy": {
+        "mean": 0.399,
+        "sd_folds": 0.0721,
+        "sd_seeds": 0.1331,
+        "persistence": 0.744,
+        "persistence_sd_folds": 0.1214
+      },
+      "stress_kappa": {
+        "mean": 0.0265,
+        "sd_folds": 0.0527,
+        "sd_seeds": 0.1091,
+        "persistence": 0.3482,
+        "persistence_sd_folds": 0.1316
+      },
+      "drought_fraction_error": {
+        "mean": 0.5176,
+        "sd_folds": 0.0955,
+        "sd_seeds": 0.1559,
+        "persistence": 0.1314,
+        "persistence_sd_folds": 0.0394
+      },
+      "drought_brier_ensemble": {
+        "model": 0.3347,
+        "persistence": 0.1371,
+        "p": 2.25e-10,
+        "share_better": 0.1842
+      }
+    }
+  },
+  "training": {
+    "unet_lstm_v2": {
+      "runs": 20,
+      "best_epoch_le_2": 6,
+      "near_uniform_runs": [],
+      "kept_persistence_start": 0
+    },
+    "unet_lstm_res": {
+      "runs": 20,
+      "best_epoch_le_2": 9,
+      "near_uniform_runs": [],
+      "kept_persistence_start": 1
+    },
+    "image_transformer": {
+      "runs": 20,
+      "best_epoch_le_2": 0,
+      "near_uniform_runs": [],
+      "kept_persistence_start": 0
+    },
+    "convlstm": {
+      "runs": 20,
+      "best_epoch_le_2": 5,
+      "near_uniform_runs": [
+        [
+          1,
+          1
+        ],
+        [
+          2,
+          1
+        ],
+        [
+          3,
+          1
+        ],
+        [
+          4,
+          1
+        ],
+        [
+          5,
+          1
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ],
+        [
+          4,
+          2
+        ],
+        [
+          1,
+          3
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          3,
+          3
+        ],
+        [
+          4,
+          3
+        ],
+        [
+          5,
+          3
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          3,
+          4
+        ],
+        [
+          4,
+          4
+        ]
+      ],
+      "kept_persistence_start": 0
+    }
+  },
+  "seeds": [
+    "seed1",
+    "seed2",
+    "seed3",
+    "seed4",
+    "seed5"
+  ]
+}
