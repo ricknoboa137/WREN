@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # One-image input (--seq 1): the four deep models with 5 seeds, one acquisition ahead,
 # same settings as the main design of scripts/run_seeds.sh. Run from the repo root in Git Bash.
-B [path to the tf210 env]$|B [path to the tf210 env]
+# Usage: scripts/run_seq1.sh A|B [env path]   (default: $WREN_ENV, else the laptop tf210 env)
 E=${2:-${WREN_ENV:-/c/Users/User/anaconda3/envs/tf210}}
 export PATH="$E/Library/bin:$E:$PATH"
 PY="$E/python.exe"

@@ -150,6 +150,12 @@ and the test predictions with dates, weather inputs, revisit gaps and per-sample
 **GPU:** the `tf210` env sees the GPU only if its `Library/bin` is on `PATH`
 (the run scripts set it). Without it TensorFlow silently falls back to CPU.
 
+**Another Windows GPU machine:** `scripts/setup_gpu_env.ps1` builds a conda env `wren` with the
+versions used for the paper (Python 3.10, TensorFlow 2.10.1, CUDA 11.2, cuDNN 8.1, pinned
+packages) and checks that TensorFlow sees the GPU. Point the run scripts at it with
+`WREN_ENV=/c/Users/<user>/anaconda3/envs/wren` (Git Bash). TensorFlow 2.10 needs an NVIDIA
+driver that supports CUDA 11.2.
+
 ## Usage
 
 ```bash
