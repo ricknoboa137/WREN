@@ -9,12 +9,13 @@ regenerate the raw data from the open sources.
 data/
   ndmi/ndmi_csolnok_l2a.npz      # field A: 251 field-cropped NDMI scenes, Sentinel-2 L2A (model input)
   ndmi/ndmi_csolnok_l2a_manifest.csv  # every candidate scene of field A, kept or rejected, with cloud scores
-  ndmi/ndmi_266.npz              # earlier field A record from mixed sources (kept for comparison, not used)
   weather/csolnok_weather_daily.csv   # daily station record for the field
   field/Hatar_73_tomb.{shp,shx,dbf}   # field boundary polygon (EOV)
   field/hungary_administrative_boundaries_national_polygon.*   # national boundary, study-area inset only
   ndmi/ndmi_sz24.npz             # second field (SZ-24): 274 NDMI scenes
   weather/pusztaszabolcs_weather_daily.csv   # station nearest to SZ-24
+  weather/*_extra_daily.csv      # rain, soil profile, drought index, water deficit (horizon benchmark)
+  ndmi/study_area/field_{A,B}_20210504.tif   # one scene per field for the study-area map
   field/SZ_24_EOV.*              # SZ-24 boundary polygon (EOV)
 ```
 
@@ -44,14 +45,6 @@ python scripts/download_ndmi.py --shapefile data/field/Hatar_73_tomb.shp \
     --existing <empty folder> --out <raw folder> --start 2021-01-01 --end 2026-12-10
 python scripts/preprocess.py --ndmi-folder <raw folder> --out data/ndmi/ndmi_csolnok_l2a.npz
 ```
-
-### Earlier record: `ndmi/ndmi_266.npz`
-
-The first version of the study used 266 scenes from two sources: 166 scenes
-(2021-02-01 → 2024-11-09) downloaded as NDMI GeoTIFFs from the Hungarian FIR portal
-(https://fir.gov.hu), 91 at Level-1C and 75 at Level-2A, selected by hand, and 100 L2A
-scenes from Planetary Computer from 2024-11-11 on. It is kept for comparison only; the
-results obtained with it are in `results/mixed_sources_v1/`.
 
 ## `weather/csolnok_weather_daily.csv`
 

@@ -1,8 +1,6 @@
 # Results of the paper
 
-Field A uses the homogeneous Sentinel-2 L2A record `data/ndmi/ndmi_csolnok_l2a.npz` (251 scenes).
-The earlier results with the mixed-source record of field A (`ndmi_266.npz`) are kept in
-`mixed_sources_v1/` and are not used in the paper.
+Field A uses the Sentinel-2 L2A record `data/ndmi/ndmi_csolnok_l2a.npz` (251 scenes).
 
 All forecasting results in the paper come from `results/seeds/`: every design trained
 with five seeds (1 to 5) in 4 walk-forward or random folds, at most 120 epochs, early
@@ -13,7 +11,6 @@ How they were made (Git Bash, from the repository root, GPU environment as in th
 
     bash scripts/run_seeds.sh        # the eight single-field designs, about 11 h
     bash scripts/run_transfer.sh     # pooled training and transfer, about 1 h
-    bash scripts/run_pooled_own_cutoff.sh   # pooled training tested on B with B's own cutoff
     python tools/aggregate_seeds.py  # summaries, ensembles, paired tests (tf210 env)
     python tools/change_skill.py cv cv_sz24   # skill on stress-class changes, ensemble probability
     python tools/transfer_overlap.py # transfer error inside and outside the training field's outline
@@ -40,7 +37,6 @@ The full test forecasts of every seed are written to `artifacts/models/seeds/`
 | `cv_filled/`, `cv_sz24_filled/` | A, B | loss over the whole window | mask in training |
 | `cv_std/`, `cv_sz24_std/` | A, B | weather inputs standardized with training-fold statistics | ablations |
 | `pooled_A/`, `pooled_B/` | A, B | trained on both fields | training on both fields |
-| `pooled_B_own_cutoff/` | B | trained on both fields, cutoff set by field B's test block | training on both fields |
 | `transfer_BtoA/`, `transfer_AtoB/` | A, B | trained on the other field | transfer |
 | `v2_cv/`, `v2_cv_sz24/` | A, B | weather inputs v2 (station record plus rain, soil profile, drought index, water deficit; see `wren.weather.AUX_V2`), one image ahead | horizon benchmark |
 | `v2_cv[_sz24]_h{2,3,4,6}/` | A, B | the same, 2 to 6 images ahead (U-Net-LSTM, residual, transformer) | horizon benchmark |
@@ -72,10 +68,6 @@ persistence and a smoothed persistence probability.
 `seeds/transfer_overlap.json` splits the error of the transferred models into the test-field
 pixels inside and outside the outline of the training field, against the same models trained
 on the test field and persistence.
-
-`single_seed_v1/` holds an earlier single-seed run (seed 42) of the first six designs,
-made before missing weather readings were filled with the training mean. It is kept for
-reference only and is not used in the paper.
 
 ## Horizon benchmark and decomposed forecaster
 

@@ -16,7 +16,6 @@ ThematicMaps/
 # Keep the reproducible dataset that ships with the repo.
 !data/
 !data/**/
-!data/ndmi/ndmi_266.npz
 !data/weather/*.csv
 !data/field/Hatar_73_tomb.shp
 !data/field/Hatar_73_tomb.shx
@@ -71,7 +70,6 @@ Thumbs.db
 paper/figures/metrics.txt
 
 # --- Final overrides: ensure the shipped dataset is tracked ---
-!data/ndmi/ndmi_266.npz
 !data/weather/csolnok_weather_daily.csv
 
 # --- Final overrides: ship the walk-forward CV results ---
@@ -89,6 +87,7 @@ paper/figures/metrics.txt
 
 # --- Final overrides: second field (SZ-24) and training logs ---
 !data/ndmi/ndmi_sz24.npz
+!data/ndmi/ndmi_csolnok_l2a.npz
 !data/weather/pusztaszabolcs_weather_daily.csv
 !data/field/SZ_24_EOV.shp
 !data/field/SZ_24_EOV.shx
