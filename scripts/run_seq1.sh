@@ -13,8 +13,8 @@ run () {  # design field-args
   for s in 1 2 3 4 5; do
     d="$OUT/$1/seed$s"; mkdir -p "$d"
     [ -f "$d/cv_summary.csv" ] && continue          # resume: skip finished runs
-    $PY scripts/train_cv.py $COMMON --seed $s $2 --models $ALL --out "$d" > "$d/train.log" 2>&1
-    echo "$(date +%H:%M) $1 seed$s exit $?"
+    $PY scripts/train_cv.py $COMMON --seed $s $2 --models $ALL --out "$d" > "$d/train.log" 2>&1; rc=$?
+    echo "$(date +%H:%M) $1 seed$s exit $rc"
   done
 }
 case "$1" in

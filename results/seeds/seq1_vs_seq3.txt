@@ -1,0 +1,22 @@
+
+cv: 114 shared targets (114 three-image, 122 one-image); persistence MAE 0.0392 (check 0.0392)
+model                 3img   skill       p    1img   skill       p  1 vs 3 p
+unet_lstm_v2_single  0.0438  -11.6% 0.000905  0.0437  -11.4%  0.0017     0.904
+unet_lstm_v2_ens    0.0416   -6.0%  0.0812  0.0424   -8.2%  0.0244      0.27
+convlstm_single     0.1495 -281.1% 1.11e-14  0.1302 -232.0% 2.47e-14   0.00763
+convlstm_ens        0.1155 -194.4% 2.54e-06  0.1162 -196.2% 2.24e-09     0.931
+image_transformer_single  0.0813 -107.4% 1.36e-15  0.0658  -67.8% 4.95e-10  3.57e-06
+image_transformer_ens  0.0721  -83.9% 4.75e-11  0.0565  -44.1% 4.9e-10  5.98e-06
+unet_lstm_res_single  0.0435  -10.8% 0.00202  0.0419   -6.8%  0.0394    0.0572
+unet_lstm_res_ens   0.0423   -7.8%  0.0143  0.0414   -5.5%  0.0971     0.152
+
+cv_sz24: 125 shared targets (125 three-image, 133 one-image); persistence MAE 0.0488 (check 0.0488)
+model                 3img   skill       p    1img   skill       p  1 vs 3 p
+unet_lstm_v2_single  0.0540  -10.7%  0.0077  0.0526   -7.8%  0.0284     0.175
+unet_lstm_v2_ens    0.0501   -2.7%   0.507  0.0501   -2.8%   0.461     0.988
+convlstm_single     0.1192 -144.5% 8.33e-08  0.1235 -153.3% 5.37e-12     0.695
+convlstm_ens        0.0931  -90.8% 0.000901  0.0951  -95.1% 1.87e-06     0.862
+image_transformer_single  0.1031 -111.3% 1.05e-10  0.0779  -59.6% 2.26e-06  5.86e-06
+image_transformer_ens  0.0931  -90.9% 8.66e-07  0.0720  -47.6% 0.000253  0.000574
+unet_lstm_res_single  0.0509   -4.4%   0.269  0.0488   -0.1%   0.965    0.0261
+unet_lstm_res_ens   0.0483   +1.0%   0.807  0.0469   +3.9%   0.247     0.121
