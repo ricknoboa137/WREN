@@ -4,7 +4,7 @@
 # standardized on the training samples), at horizons of 1, 2, 3, 4 and 6
 # acquisitions, 5 seeds, the same walk-forward folds. Runs on the GPU.
 # Run from the repo root in Git Bash. About 14 h on an 8 GB laptop GPU.
-E=/c/Users/User/anaconda3/envs/tf210
+E=${WREN_ENV:-/c/Users/User/anaconda3/envs/tf210}   # set WREN_ENV to use another env
 export PATH="$E/Library/bin:$E:$PATH"
 PY="$E/python.exe"
 COMMON="--folds 4 --epochs 120 --patience 12 --batch 8 --aux v2"

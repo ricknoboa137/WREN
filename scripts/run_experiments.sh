@@ -2,7 +2,7 @@
 # All training runs reported in the paper, in order. Run from the repo root in Git Bash.
 # The tf210 env only sees the GPU when its Library/bin is on PATH.
 set -e
-E=/c/Users/User/anaconda3/envs/tf210
+E=${WREN_ENV:-/c/Users/User/anaconda3/envs/tf210}   # set WREN_ENV to use another env
 export PATH="$E/Library/bin:$E:$PATH"
 PY="$E/python.exe"
 COMMON="--folds 4 --epochs 120 --patience 12 --batch 8 --seed 42"

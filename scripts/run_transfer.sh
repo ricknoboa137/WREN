@@ -2,7 +2,7 @@
 # Two-field training with 5 seeds: pooled training on fields A and B, and transfer
 # A -> B and B -> A. The two U-Net-LSTM models only (the two most accurate on both
 # fields). About 3.5 h on an 8 GB laptop GPU. Run from the repo root in Git Bash.
-E=/c/Users/User/anaconda3/envs/tf210
+E=${WREN_ENV:-/c/Users/User/anaconda3/envs/tf210}   # set WREN_ENV to use another env
 export PATH="$E/Library/bin:$E:$PATH"
 PY="$E/python.exe"
 COMMON="--folds 4 --epochs 120 --patience 12 --batch 8 --models unet_lstm_v2,unet_lstm_res"
