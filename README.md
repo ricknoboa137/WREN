@@ -5,6 +5,10 @@ Code, data and results of the paper
 > E. Noboa, M. Verőné Wojtaszek and G. Eigner, "Forecasting Field-Scale Sentinel-2 NDMI Imagery:
 > An Evaluation Protocol and a Multi-Horizon Benchmark Compared with Persistence".
 
+## Funding
+
+Funded by the European Union and the Government of Hungary, GINOP Plusz-2.1.1-21, project Water Resources in Efficient Networks (WREN), grant number GINOP_PLUSZ-2.1.1-21-2022-00040.
+
 ## Where to find what
 
 - `data/` holds the NDMI stacks of both fields, the field boundaries and the station records (`data/README.md`).
