@@ -114,5 +114,6 @@ hourly record; empty on days with fewer than 20 hourly readings), soil moisture 
 
 Sentinel-2 imagery is Copernicus open data. The weather data are published freely
 by the Hungarian drought-monitoring service. The field polygon is provided by the
-authors for this study. Please cite the WREN paper (see the top-level `README.md`)
+authors for this study. The national boundary file carries OpenStreetMap attributes
+(© OpenStreetMap contributors, ODbL). Please cite the WREN paper (see the top-level `README.md`)
 if you use these data.

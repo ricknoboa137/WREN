@@ -1,4 +1,22 @@
-# WREN — Water Resource & NDMI Modelling
+# WREN: field-scale Sentinel-2 NDMI forecasting against persistence
+
+Code, data and results of the paper
+
+> E. Noboa, M. Verőné Wojtaszek and G. Eigner, "Forecasting Field-Scale Sentinel-2 NDMI Imagery:
+> An Evaluation Protocol and a Multi-Horizon Benchmark Compared with Persistence".
+
+## Where to find what
+
+- `data/` holds the NDMI stacks of both fields, the field boundaries and the station records (`data/README.md`).
+- `results/` holds the results behind every table and figure, with the commands that made them (`results/README.md`).
+- `wren/`, `scripts/` and `tools/` hold the package, the training scripts and the analysis and figure scripts.
+- `requirements.txt` lists the Python packages; `scripts/setup_gpu_env.ps1` builds a GPU environment on Windows.
+
+The rest of this file describes the package and the first pipeline it grew from.
+
+---
+
+## WREN: Water Resource and NDMI Modelling
 
 Spatiotemporal soil-moisture / water-stress modelling for the **Csolnok** field,
 combining Sentinel-2 **NDMI** imagery with in-situ **weather-station** soil data.
