@@ -358,22 +358,23 @@ CV_MODELS = [("persistence", "Persistence"), ("unet_lstm_res", "Residual U-Netâ€
              ("unet_lstm_v2", "U-Netâ€“LSTM"), ("convlstm", "ConvLSTM"), ("image_transformer", "Transformer")]
 
 
-def cv_figures(n_examples=3, min_days_apart=30):
-    """Example forecasts and stress maps from the saved walk-forward test predictions.
-
-    Examples are the test targets with the largest in-field NDMI standard deviation
-    (at least ``min_days_apart`` days apart), so the panels show spatial structure.
-    The stress-map example is the target whose three classes are most evenly mixed.
-    """
-    import datetime as dt
-    from wren import waterstress
-    folds = sorted(f for f in os.listdir(CV_DIR) if f.startswith("median_run_fold"))
-    zs = [np.load(os.path.join(CV_DIR, f)) for f in folds]
+def _median_runs(cv_dir):
+    """Test targets, masks, dates and median-run forecasts of every model, over the four folds."""
+    folds = sorted(f for f in os.listdir(cv_dir) if f.startswith("median_run_fold"))
+    zs = [np.load(os.path.join(cv_dir, f)) for f in folds]
     y = np.concatenate([z["y"] for z in zs]).astype("float32")
     w = np.concatenate([z["w"] for z in zs])
     dates = np.concatenate([z["dates"] for z in zs])
     pred = {k: np.concatenate([(z["last"] if k == "persistence" else z[k]) for z in zs]).astype("float32")
             for k, _ in CV_MODELS}
+    return y, w, dates, pred
+
+
+def fig_pred_compare(cv_dir, name, n_examples=3, min_days_apart=30):
+    """Example forecasts: the test targets with the largest in-field NDMI standard deviation
+    (at least ``min_days_apart`` days apart). Returns the arrays for further figures."""
+    import datetime as dt
+    y, w, dates, pred = _median_runs(cv_dir)
     day = [dt.date.fromisoformat(str(d)) for d in dates]
     spread = np.array([y[i][w[i]].std() for i in range(len(y))])
     rows = []
@@ -396,7 +397,26 @@ def cv_figures(n_examples=3, min_days_apart=30):
                 ax[r, c].set_title(title, fontsize=10)
         ax[r, 0].set_ylabel(str(dates[k]), fontsize=9)
         fig.colorbar(im, ax=ax[r, :], shrink=0.85, pad=0.01, label="NDMI")
-    save(fig, "fig_pred_compare.pdf")
+    save(fig, name)
+    for k in rows:   # printed for the caption: field-mean error of each forecast
+        m = w[k]
+        print(name, str(dates[k]), {key: round(float((pred[key][k][m] - y[k][m]).mean()), 3) for key, _ in CV_MODELS},
+              "observed spread", round(float(y[k][m].std()), 3),
+              {key: round(float(pred[key][k][m].std()), 3) for key, _ in CV_MODELS})
+    return y, w, dates, pred, day, rows, cols
+
+
+def cv_figures(n_examples=3, min_days_apart=30):
+    """Example forecasts and stress maps from the saved walk-forward test predictions.
+
+    Examples are the test targets with the largest in-field NDMI standard deviation
+    (at least ``min_days_apart`` days apart), so the panels show spatial structure.
+    The stress-map example is the target whose three classes are most evenly mixed.
+    """
+    from wren import waterstress
+    y, w, dates, pred, day, rows, cols = fig_pred_compare(CV_DIR, "fig_pred_compare.pdf", n_examples, min_days_apart)
+    fig_pred_compare(os.path.join(REPO, "results", "seeds", "cv_sz24"), "fig_pred_compare_b.pdf",
+                     n_examples, min_days_apart)
 
     # stress maps: the dates whose observed and persistence maps both have the most mixed
     # classes (smaller of the two class entropies), at least min_days_apart apart
